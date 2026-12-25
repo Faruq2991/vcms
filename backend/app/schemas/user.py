@@ -61,6 +61,7 @@ class OrganisationOut(BaseModel):
     plan_name: str
     total_seats: int
     access_ends_at: Optional[datetime] = None
+    is_read_only: bool = False
 
 
 class UserOut(BaseModel):

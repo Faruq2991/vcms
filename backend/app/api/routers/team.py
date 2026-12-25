@@ -10,7 +10,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
-from app.core.security import current_member, get_client_ip, require_owner
+from app.core.security import current_member, ensure_writable, get_client_ip, require_owner
 from app.database import get_db
 from app.models.organisation import Invite, Organisation
 from app.models.user import User, UserRole
@@ -42,6 +42,7 @@ def create_invite(
     payload: InviteCreate, request: Request,
     db: Session = Depends(get_db), user: User = Depends(require_owner),
 ):
+    ensure_writable(user)
     org = db.get(Organisation, user.organisation_id)
     if seats_used(db, org.id) >= org.total_seats:
         raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED,
@@ -92,6 +93,7 @@ def update_member(
         member.role = UserRole(payload.role)
     if payload.is_active is not None and payload.is_active != member.is_active:
         if payload.is_active:
+            ensure_writable(user)
             org = db.get(Organisation, user.organisation_id)
             if seats_used(db, org.id) >= org.total_seats:
                 raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail="Seat limit reached")

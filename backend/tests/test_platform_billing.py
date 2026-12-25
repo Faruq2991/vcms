@@ -172,3 +172,46 @@ def test_bad_plan_and_payment_values_rejected(client):
         r = client.post(f"/api/platform/organisations/{oid}/payments", headers=admin,
                         json={"plan_id": 1, "months": 1, "amount_ngn": 5} | bad)
         assert r.status_code in (404, 422), bad
+
+
+def test_account_is_view_only_once_time_runs_out(client):
+    owner, admin = signup(client, "o@a.example.com"), admin_headers(client)
+    staff = invite_and_join(client, owner, "s@a.example.com", "staff")
+    oid, past = org_id(client, owner), datetime.now(timezone.utc) - timedelta(days=1)
+    pdf = lambda: {"file": ("x.pdf", b"%PDF-1.4 x", "application/pdf")}
+    vid = client.post("/api/vehicles", json=vehicle_payload(), headers=owner).json()["id"]
+    v = f"/api/vehicles/{vid}"
+    did = client.post(v + "/documents", headers=owner, data={"doc_type": "other"}, files=pdf()).json()["id"]
+    invite = client.post("/api/team/invites", json={"email": "p@a.example.com", "role": "staff"}, headers=owner).json()["id"]
+    sid = client.get("/api/auth/me", headers=staff).json()["id"]
+
+    def writes():
+        return [
+            client.post("/api/vehicles", json=vehicle_payload("2HGCM82633A004352"), headers=staff),
+            client.patch(v, json={"status": "cleared"}, headers=staff),
+            client.post(v + "/documents", headers=staff, data={"doc_type": "other"}, files=pdf()),
+            client.patch(v + "/financials", json={"customs_duty": "5"}, headers=owner),
+            client.post(v + "/financials/payments", json={"amount": "5"}, headers=owner),
+            client.post("/api/team/invites", json={"email": "n@a.example.com", "role": "staff"}, headers=owner),
+        ]
+
+    for dates in ({"trial_ends_at": past}, {"trial_ends_at": past, "paid_until": past}):
+        set_dates(oid, **dates)
+        assert [r.status_code for r in writes()] == [402] * 6
+        assert client.delete(v, headers=owner).status_code == 402
+        assert client.delete(f"{v}/documents/{did}", headers=owner).status_code == 402
+        for path in ("/api/vehicles", v, v + "/documents", f"{v}/documents/{did}/download", v + "/financials", "/api/dashboard"):
+            assert client.get(path, headers=staff).status_code == 200, path
+    assert client.get("/api/auth/me", headers=staff).json()["organisation"]["is_read_only"] is True
+
+    # Still allowed: paying us, and removing access
+    team = publish(client, admin, "Team")
+    assert client.post("/api/billing/requests", json={"plan_id": team}, headers=owner).status_code == 201
+    assert client.delete(f"/api/team/invites/{invite}", headers=owner).status_code == 204
+    assert client.patch(f"/api/team/members/{sid}", json={"is_active": False}, headers=owner).status_code == 200
+    assert client.patch(f"/api/team/members/{sid}", json={"is_active": True}, headers=owner).status_code == 402
+
+    # A payment opens it up again at once
+    client.post(f"/api/platform/organisations/{oid}/payments", headers=admin, json={"plan_id": team, "months": 1, "amount_ngn": 1})
+    assert client.patch(f"/api/team/members/{sid}", json={"is_active": True}, headers=owner).status_code == 200
+    assert [r.status_code for r in writes()] == [201, 200, 201, 200, 201, 201]

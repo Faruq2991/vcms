@@ -19,6 +19,8 @@ import {
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { api } from '../services/api';
+import { useReadOnly } from '../hooks/useAuth';
+import { errorText } from '../components/platform/shared';
 import type { Vehicle, VehicleStatus } from '../types';
 import FinancialsTab from '../components/FinancialsTab';
 import DocumentsTab from '../components/DocumentsTab';
@@ -54,6 +56,7 @@ export default function VehicleDetailPage() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const readOnly = useReadOnly();
   const [tab, setTab] = useState(0);
 
   const { data: vehicle, isLoading, error } = useQuery<Vehicle>({
@@ -84,7 +87,7 @@ export default function VehicleDetailPage() {
           {vehicle.year} {vehicle.make} {vehicle.model}
         </Typography>
         <Chip label={STATUS_LABELS[vehicle.status]} color={STATUS_COLORS[vehicle.status]} />
-        <Select
+        {!readOnly && <Select
           size="small"
           value={vehicle.status}
           onChange={(e) => statusMutation.mutate(e.target.value as VehicleStatus)}
@@ -93,8 +96,10 @@ export default function VehicleDetailPage() {
           {Object.entries(STATUS_LABELS).map(([value, label]) => (
             <MenuItem key={value} value={value}>{label}</MenuItem>
           ))}
-        </Select>
+        </Select>}
       </Box>
+
+      {statusMutation.isError && <Alert severity="error" sx={{ mb: 2 }}>{errorText(statusMutation.error)}</Alert>}
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2 }}>
         <Tab label="Details" />

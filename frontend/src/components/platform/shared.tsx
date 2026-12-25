@@ -11,8 +11,8 @@ import type { OrgStatus } from '../../types';
 export const STATUS: Record<OrgStatus, { label: string; color: string; Icon: typeof BlockIcon; meaning: string }> = {
   active: { label: 'Paying', color: '#1B7F4B', Icon: CheckCircleIcon, meaning: 'Has a paid plan that is still running.' },
   trial: { label: 'On trial', color: '#1565C0', Icon: HourglassTopIcon, meaning: 'Trying the system for free. Nothing has been paid yet.' },
-  trial_ended: { label: 'Trial ended', color: '#B45309', Icon: WarningIcon, meaning: 'The free trial is over and no plan has been paid for. They can still sign in.' },
-  overdue: { label: 'Overdue', color: '#B45309', Icon: ErrorIcon, meaning: 'Paid before, but the paid period has run out. They can still sign in.' },
+  trial_ended: { label: 'Trial ended', color: '#B45309', Icon: WarningIcon, meaning: 'The free trial is over and no plan has been paid for. They can view their records but not add or change any.' },
+  overdue: { label: 'Overdue', color: '#B45309', Icon: ErrorIcon, meaning: 'Paid before, but the paid period has run out. They can view their records but not add or change any.' },
   suspended: { label: 'Suspended', color: '#B42318', Icon: BlockIcon, meaning: 'Nobody in the organisation can sign in. Their records are kept.' },
 };
 

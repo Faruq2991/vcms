@@ -13,8 +13,8 @@ function standing({ organisation: o }: Billing): string {
   const end = o.access_ends_at ? `${day(o.access_ends_at)} (${timeLeft(o.access_ends_at)})` : '';
   if (o.status === 'active') return `You're on the ${o.plan_name} plan, paid up to ${end}.`;
   if (o.status === 'trial') return `You're on the free trial until ${end}. It includes everything. Choose a plan below to carry on after that.`;
-  if (o.status === 'overdue') return `Your ${o.plan_name} plan ran out on ${end}. Choose a plan below to renew.`;
-  return `Your free trial finished on ${end}. Choose a plan below to carry on.`;
+  if (o.status === 'overdue') return `Your ${o.plan_name} plan ran out on ${end}. You can still view everything, but not add or change records. Choose a plan below to renew.`;
+  return `Your free trial finished on ${end}. You can still view everything, but not add or change records. Choose a plan below to carry on.`;
 }
 
 export default function BillingPage() {

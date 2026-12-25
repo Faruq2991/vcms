@@ -34,8 +34,8 @@ function situation(o: OrgDetail): string {
   switch (o.status) {
     case 'active': return `Paying for the ${o.plan_name} plan. Paid up to ${end}.`;
     case 'trial': return `On a trial until ${end}. Next step: agree a plan with them, then record their payment.`;
-    case 'trial_ended': return `The trial finished on ${end}. They can still sign in. Record a payment, extend the trial or suspend them.`;
-    case 'overdue': return `The paid period finished on ${end}. They can still sign in. Record a renewal or suspend them.`;
+    case 'trial_ended': return `The trial finished on ${end}. Their account is view-only. Record a payment or extend the trial to open it up again.`;
+    case 'overdue': return `The paid period finished on ${end}. Their account is view-only. Record a renewal to open it up again.`;
     case 'suspended': return 'Nobody in this organisation can sign in. Their records are safe and return when you reactivate.';
   }
 }

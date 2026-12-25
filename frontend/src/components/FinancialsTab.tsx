@@ -14,7 +14,8 @@ import {
   Typography,
 } from '@mui/material';
 import { api } from '../services/api';
-import { useAuth } from '../hooks/useAuth';
+import { useAuth, useReadOnly } from '../hooks/useAuth';
+import { errorText } from './platform/shared';
 import type { Financials } from '../types';
 
 function fmt(amount: number, currency = 'NGN') {
@@ -33,7 +34,8 @@ function CostRow({ label, value, currency }: { label: string; value: number; cur
 export default function FinancialsTab({ vehicleId }: { vehicleId: number }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const canEditMoney = user?.role === 'owner' || user?.role === 'manager';
+  const readOnly = useReadOnly();
+  const canEditMoney = !readOnly && (user?.role === 'owner' || user?.role === 'manager');
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
   const [paymentRef, setPaymentRef] = useState('');
@@ -100,7 +102,7 @@ export default function FinancialsTab({ vehicleId }: { vehicleId: number }) {
           <CardContent>
             <Typography variant="subtitle1" fontWeight={600} mb={2}>Record Payment</Typography>
             {payMutation.isError && (
-              <Alert severity="error" sx={{ mb: 1 }}>Failed to record payment</Alert>
+              <Alert severity="error" sx={{ mb: 1 }}>{errorText(payMutation.error)}</Alert>
             )}
             <TextField
               label="Amount"

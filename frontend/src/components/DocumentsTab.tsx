@@ -16,7 +16,8 @@ import UploadIcon from '@mui/icons-material/Upload';
 import DownloadIcon from '@mui/icons-material/Download';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { api } from '../services/api';
-import { useAuth } from '../hooks/useAuth';
+import { useAuth, useReadOnly } from '../hooks/useAuth';
+import { errorText } from './platform/shared';
 import type { Document, DocumentType } from '../types';
 
 const DOC_TYPE_LABELS: Record<DocumentType, string> = {
@@ -33,7 +34,8 @@ const DOC_TYPE_LABELS: Record<DocumentType, string> = {
 export default function DocumentsTab({ vehicleId }: { vehicleId: number }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
-  const canDelete = user?.role === 'owner' || user?.role === 'manager';
+  const readOnly = useReadOnly();
+  const canDelete = !readOnly && (user?.role === 'owner' || user?.role === 'manager');
   const fileRef = useRef<HTMLInputElement>(null);
   const [docType, setDocType] = useState<DocumentType>('other');
   const [uploadError, setUploadError] = useState('');
@@ -56,7 +58,7 @@ export default function DocumentsTab({ vehicleId }: { vehicleId: number }) {
       queryClient.invalidateQueries({ queryKey: ['documents', vehicleId] });
       setUploadError('');
     },
-    onError: () => setUploadError('Upload failed. Check file type and size (max 20MB).'),
+    onError: (e) => setUploadError(errorText(e)),
   });
 
   const deleteMutation = useMutation({
@@ -91,7 +93,7 @@ export default function DocumentsTab({ vehicleId }: { vehicleId: number }) {
   return (
     <Box>
       {/* Upload section */}
-      <Card sx={{ mb: 2 }}>
+      {!readOnly && (<Card sx={{ mb: 2 }}>
         <CardContent>
           <Typography variant="subtitle1" fontWeight={600} mb={2}>Upload Document</Typography>
           {uploadError && <Alert severity="error" sx={{ mb: 1 }}>{uploadError}</Alert>}
@@ -126,7 +128,8 @@ export default function DocumentsTab({ vehicleId }: { vehicleId: number }) {
             Allowed: PDF, JPG, PNG, WEBP, DOC, DOCX — max 20MB
           </Typography>
         </CardContent>
-      </Card>
+      </Card>)}
+      {readOnly && uploadError && <Alert severity="error" sx={{ mb: 2 }}>{uploadError}</Alert>}
 
       {/* Document list */}
       {docs?.length === 0 ? (

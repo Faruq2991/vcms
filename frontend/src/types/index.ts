@@ -14,6 +14,7 @@ export interface Organisation {
   plan_name: string;
   total_seats: number;
   access_ends_at?: string | null;
+  is_read_only: boolean;
 }
 
 export interface Plan {
