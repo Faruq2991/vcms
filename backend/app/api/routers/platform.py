@@ -8,11 +8,12 @@ from datetime import datetime, timedelta, timezone
 from typing import List
 
 from dateutil.relativedelta import relativedelta
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy import func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload
 
+from app.config import get_settings
 from app.core.security import get_client_ip, require_platform_admin
 from app.database import get_db
 from app.models.audit_log import AuditLog
@@ -24,6 +25,8 @@ from app.schemas.billing import (
     ExtendTrialIn, OrganisationUpdate, PaymentIn, PaymentOut, PlanAdminOut, PlanIn, PlatformSettings, UpgradeRequestOut,
 )
 from app.services.audit_service import log_action
+from app.services.email_service import notice_message, send_email, send_now
+from app.services.two_factor import turn_off
 from app.services.subscriptions import read_settings, record_payment, request_out, valid_payments, void_payment
 
 router = APIRouter(prefix="/platform", tags=["platform"], dependencies=[Depends(require_platform_admin)])
@@ -115,6 +118,7 @@ def overview(db: Session = Depends(get_db)):
                            key=lambda o: o["access_ends_at"])[:12],
         "requests": [UpgradeRequestOut(**request_out(r)) for r in requests],
         "published_plans": db.query(Plan).filter(Plan.is_published.is_(True)).count(),
+        "email_enabled": get_settings().email_enabled,
         "payment_instructions_set": bool(read_settings(db)["payment_instructions"].strip()),
     }
 
@@ -141,7 +145,8 @@ def get_organisation(org_id: int, db: Session = Depends(get_db)):
         "shipments_total": shipments.scalar(),
         "shipments_this_month": shipments.filter(Shipment.created_at >= _month_start(_now())).scalar(),
         "members": [{"id": u.id, "full_name": u.full_name, "email": u.email, "role": u.role.value,
-                     "is_active": u.is_active, "last_active_at": u.last_active_at}
+                     "is_active": u.is_active, "last_active_at": u.last_active_at,
+                     "email_verified": u.email_verified, "two_factor_enabled": u.two_factor_enabled}
                     for u in db.query(User).filter(User.organisation_id == org_id).order_by(User.created_at)],
         "payments": [PaymentOut.model_validate(p) for p in db.query(SubscriptionPayment)
                      .filter(SubscriptionPayment.organisation_id == org_id).order_by(SubscriptionPayment.id.desc())],
@@ -275,3 +280,39 @@ def save_platform_settings(payload: PlatformSettings, request: Request,
                changes=payload.model_dump())
     db.commit()
     return read_settings(db)
+
+
+@router.post("/organisations/{org_id}/reset-owner-two-factor")
+def reset_owner_two_factor(org_id: int, request: Request, background: BackgroundTasks,
+                           db: Session = Depends(get_db), admin: User = Depends(require_platform_admin)):
+    """
+    For an owner who lost their phone and recovery codes. It gives the platform
+    manager no access: the owner still needs their password, and is told by email.
+    """
+    org = _get_org(db, org_id)
+    owner = db.query(User).filter(User.organisation_id == org_id, User.role == UserRole.OWNER).first()
+    if not owner or not owner.two_factor_enabled:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The owner doesn't have two-factor login on")
+    turn_off(owner)
+    owner.token_version += 1
+    _log(db, request, admin, org, "owner_two_factor_reset", {"owner": owner.email})
+    db.commit()
+    background.add_task(send_email, owner.email, *notice_message(owner.full_name, "VCMS support turned off your two-factor login."))
+    return get_organisation(org_id, db)
+
+
+@router.get("/email")
+def email_status():
+    s = get_settings()
+    return {"enabled": s.email_enabled, "host": s.SMTP_HOST, "sender": s.EMAIL_FROM or s.SMTP_USER, "app_url": s.APP_URL}
+
+
+@router.post("/email/test")
+def send_test_email(admin: User = Depends(require_platform_admin)):
+    if not get_settings().email_enabled:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Set SMTP_HOST in the .env file first")
+    try:
+        send_now(admin.email, "VCMS test email", "Email from VCMS is working.\n")
+    except Exception as exc:
+        raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"The mail server refused it: {exc}")
+    return {"sent_to": admin.email}

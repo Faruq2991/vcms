@@ -23,6 +23,7 @@ import DashboardIcon from '@mui/icons-material/Dashboard';
 import DirectionsBoatIcon from '@mui/icons-material/DirectionsBoat';
 import PeopleIcon from '@mui/icons-material/People';
 import BusinessIcon from '@mui/icons-material/Business';
+import MailIcon from '@mui/icons-material/MailOutline';
 import SellIcon from '@mui/icons-material/Sell';
 import MenuBookIcon from '@mui/icons-material/MenuBook';
 import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
@@ -44,6 +45,7 @@ const PLATFORM_NAV = [
   { label: 'Overview', path: '/', icon: <DashboardIcon /> },
   { label: 'Organisations', path: '/organisations', icon: <BusinessIcon /> },
   { label: 'Plans', path: '/plans', icon: <SellIcon /> },
+  { label: 'Email', path: '/email', icon: <MailIcon /> },
   { label: 'How it works', path: '/guide', icon: <MenuBookIcon /> },
 ];
 const ROLE_NAME = { platform_admin: 'Platform manager', owner: 'Owner', manager: 'Manager', staff: 'Staff' };
@@ -137,7 +139,8 @@ export default function Layout() {
               <Typography variant="caption">{user && ROLE_NAME[user.role]}</Typography>
             </MenuItem>
             <Divider />
-            <MenuItem onClick={handleLogout}>Logout</MenuItem>
+            <MenuItem onClick={() => { setAnchorEl(null); navigate('/account'); }}>Account and security</MenuItem>
+            <MenuItem onClick={handleLogout}>Sign out</MenuItem>
           </Menu>
         </Toolbar>
       </AppBar>

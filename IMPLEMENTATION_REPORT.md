@@ -346,3 +346,30 @@ A record used to be one car, so a container had nowhere to go, and ports were fr
 
 ## Migration 0004
 The old vehicles table becomes shipments, so every document, cost and payment stays attached. Cars and container numbers move to their own tables, and ports typed as "PTML", "Five Star", "Apapa" and similar are matched to the new list. Anything unrecognised is kept as typed. Tested on a populated older database.
+
+---
+
+# Addendum — Step 5: Password reset, email confirmation and two-factor login (December 25, 2026)
+
+## What was built
+- **Email confirmation.** After signup, nothing but the "check your email" screen works until the address is confirmed. A mistyped address can be corrected there.
+- **Password reset** by emailed link, valid for 1 hour and usable once. It signs out every device and does not bypass two-factor.
+- **Two-factor login** with an authenticator app, plus 10 one-time recovery codes. Required for owners and the platform manager.
+- **Account page** for everyone: change password, manage two-factor.
+- **Sessions can be ended.** Changing or resetting a password, or turning two-factor on, signs out other devices immediately.
+- New sign-in and signup screens.
+
+## Decisions
+- **Links and recovery codes are stored only as hashes**, and authenticator secrets are encrypted, so a leaked database can't be used to sign in.
+- **"Forgot password" answers the same way** for known and unknown addresses.
+- **Five wrong codes lock the second step for 15 minutes**, counted per account, so changing address or restarting the login doesn't help. Each code works once.
+- **Emailed links need a click on a button**, because mail scanners open links and would use them up.
+- **With email off, the app keeps working** instead of locking people out. The platform overview says so until it is set up.
+- **Recovery without a back door.** Resetting someone's two-factor never gives the person doing it access: the password is still needed, the action is logged, and the account holder is told by email. The server commands need shell access to the server.
+- The sign-in limit is now 20 requests a minute per address, because a two-factor sign-in is two requests and an office shares one address.
+
+## Verification
+54 backend tests on SQLite and PostgreSQL 16, and a browser run of every flow against a local mail server. Real delivery depends on your email provider and has not been tested.
+
+## Not included
+Login tokens are still kept in the browser's storage. Moving them to HTTP-only cookies, as the design document asks, is still to do.

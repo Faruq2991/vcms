@@ -78,7 +78,7 @@ export interface OrgDetail extends OrgSummary {
   plan_price_ngn: number | null;
   shipments_total: number;
   shipments_this_month: number;
-  members: Array<{ id: number; full_name: string; email: string; role: UserRole; is_active: boolean; last_active_at: string | null }>;
+  members: Array<{ id: number; full_name: string; email: string; role: UserRole; is_active: boolean; last_active_at: string | null; email_verified: boolean; two_factor_enabled: boolean }>;
   payments: SubscriptionPayment[];
   voidable_payment_id: number | null;
   open_request: UpgradeRequest | null;
@@ -96,6 +96,7 @@ export interface PlatformOverview {
   requests: UpgradeRequest[];
   published_plans: number;
   payment_instructions_set: boolean;
+  email_enabled: boolean;
 }
 
 export interface PlatformSettings { payment_instructions: string; support_contact: string }
@@ -118,6 +119,10 @@ export interface Invite {
 }
 
 export interface User {
+  email_verified: boolean;
+  two_factor_enabled: boolean;
+  must_verify_email: boolean;
+  must_set_up_two_factor: boolean;
   organisation?: Organisation | null;
   id: number;
   email: string;

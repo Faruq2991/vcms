@@ -7,20 +7,24 @@ import secrets
 from datetime import datetime, timedelta, timezone
 from typing import List
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
+from app.config import get_settings
 from app.core.security import current_member, ensure_writable, get_client_ip, require_owner
 from app.database import get_db
 from app.models.organisation import Invite, Organisation
 from app.models.user import User, UserRole
 from app.schemas.user import InviteCreate, InviteCreated, InviteOut, MemberUpdate, UserOut
 from app.services.audit_service import log_action
+from app.services.email_service import invite_message, notice_message, send_email
 from app.services.team import seats_used
+from app.services.two_factor import turn_off
 
 router = APIRouter(prefix="/team", tags=["team"])
 
 INVITE_DAYS = 7
+settings = get_settings()
 
 
 @router.get("/members", response_model=List[UserOut])
@@ -39,7 +43,7 @@ def list_invites(db: Session = Depends(get_db), user: User = Depends(require_own
 
 @router.post("/invites", response_model=InviteCreated, status_code=status.HTTP_201_CREATED)
 def create_invite(
-    payload: InviteCreate, request: Request,
+    payload: InviteCreate, request: Request, background: BackgroundTasks,
     db: Session = Depends(get_db), user: User = Depends(require_owner),
 ):
     ensure_writable(user)
@@ -56,7 +60,7 @@ def create_invite(
         organisation_id=org.id, email=email, role=UserRole(payload.role),
         token_hash=hashlib.sha256(token.encode()).hexdigest(),
         expires_at=datetime.now(timezone.utc) + timedelta(days=INVITE_DAYS),
-        created_by_id=user.id,
+        created_by_id=user.id, sent_by_email=settings.email_enabled,
     )
     db.add(invite)
     db.flush()
@@ -64,7 +68,12 @@ def create_invite(
                ip_address=get_client_ip(request), changes={"email": email, "role": payload.role})
     db.commit()
     db.refresh(invite)
-    return InviteCreated(**InviteOut.model_validate(invite).model_dump(), token=token)
+    out = InviteCreated(**InviteOut.model_validate(invite).model_dump())
+    if invite.sent_by_email:
+        background.add_task(send_email, email, *invite_message(org.name, f"{settings.APP_URL}/accept-invite?token={token}"))
+    else:
+        out.token = token
+    return out
 
 
 @router.delete("/invites/{invite_id}", status_code=status.HTTP_204_NO_CONTENT)
@@ -104,4 +113,21 @@ def update_member(
                    ip_address=get_client_ip(request), changes=changes)
     db.commit()
     db.refresh(member)
+    return member
+
+
+@router.post("/members/{member_id}/reset-two-factor", response_model=UserOut)
+def reset_member_two_factor(
+    member_id: int, request: Request, background: BackgroundTasks,
+    db: Session = Depends(get_db), user: User = Depends(require_owner),
+):
+    """For someone who lost their phone and their recovery codes. They still need their password."""
+    member = db.query(User).filter(User.id == member_id, User.organisation_id == user.organisation_id).first()
+    if not member or member.id == user.id or not member.two_factor_enabled:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+    turn_off(member)
+    member.token_version += 1
+    log_action(db, "team.two_factor_reset", "user", entity_id=member.id, user=user, ip_address=get_client_ip(request))
+    db.commit()
+    background.add_task(send_email, member.email, *notice_message(member.full_name, f"{user.full_name} turned off your two-factor login."))
     return member

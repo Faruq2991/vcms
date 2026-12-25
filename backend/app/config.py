@@ -3,7 +3,7 @@ Application configuration loaded from environment variables.
 Uses pydantic-settings for type validation and documentation.
 """
 from functools import lru_cache
-from typing import List
+from typing import List, Literal
 
 from pydantic import field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -48,8 +48,29 @@ class Settings(BaseSettings):
     S3_SECRET_KEY: str = ""
     S3_REGION: str = "us-east-1"
 
+    # --- Email (leave SMTP_HOST empty to turn email off) ---
+    APP_URL: str = "http://localhost"  # where people open the app; used in emailed links
+    SMTP_HOST: str = ""
+    SMTP_PORT: int = 587
+    SMTP_USER: str = ""
+    SMTP_PASSWORD: str = ""
+    SMTP_SECURITY: Literal["starttls", "ssl", "none"] = "starttls"
+    EMAIL_FROM: str = ""
+
+    @property
+    def email_enabled(self) -> bool:
+        return bool(self.SMTP_HOST)
+
+    # --- Two-factor ---
+    REQUIRE_TWO_FACTOR: bool = True  # for owners and the platform admin; optional for everyone else
+
     # --- Webhooks ---
     WEBHOOK_SECRET: str = ""
+
+    @field_validator("APP_URL")
+    @classmethod
+    def no_trailing_slash(cls, v: str) -> str:
+        return v.rstrip("/")
 
     @field_validator("SECRET_KEY")
     @classmethod

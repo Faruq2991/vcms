@@ -43,6 +43,42 @@ class AcceptInviteIn(BaseModel):
     _pw = field_validator("password")(check_password)
 
 
+class EmailIn(BaseModel):
+    email: EmailStr
+
+
+class LinkIn(BaseModel):
+    token: str = Field(min_length=20, max_length=200)
+
+
+class PasswordReset(LinkIn):
+    password: str
+
+    _pw = field_validator("password")(check_password)
+
+
+class ChangeEmailIn(BaseModel):
+    email: EmailStr
+    password: str = Field(max_length=200)
+
+
+class TwoFactorLogin(BaseModel):
+    challenge: str = Field(max_length=2000)
+    code: str = Field(min_length=6, max_length=20)
+
+
+class PasswordIn(BaseModel):
+    password: str = Field(max_length=200)
+
+
+class CodeIn(BaseModel):
+    code: str = Field(min_length=6, max_length=20)
+
+
+class PasswordAndCode(PasswordIn, CodeIn):
+    pass
+
+
 class PasswordChange(BaseModel):
     current_password: str = Field(max_length=200)
     new_password: str
@@ -73,6 +109,10 @@ class UserOut(BaseModel):
     role: UserRole
     is_active: bool
     created_at: datetime
+    email_verified: bool
+    two_factor_enabled: bool
+    must_verify_email: bool
+    must_set_up_two_factor: bool
     organisation: Optional[OrganisationOut] = None
 
 
@@ -80,6 +120,25 @@ class TokenOut(BaseModel):
     access_token: str
     refresh_token: str
     token_type: str = "bearer"
+
+
+class LoginOut(BaseModel):
+    """Either the tokens, or a challenge to answer at /auth/login/two-factor."""
+    access_token: Optional[str] = None
+    refresh_token: Optional[str] = None
+    token_type: str = "bearer"
+    two_factor_challenge: Optional[str] = None
+
+
+class TwoFactorSetupOut(BaseModel):
+    secret: str
+    uri: str
+
+
+class RecoveryCodesOut(BaseModel):
+    recovery_codes: list[str]
+    access_token: Optional[str] = None
+    refresh_token: Optional[str] = None
 
 
 class InviteCreate(BaseModel):
@@ -98,7 +157,7 @@ class InviteOut(BaseModel):
 
 
 class InviteCreated(InviteOut):
-    token: str  # shown exactly once
+    token: Optional[str] = None  # shown once, and only when email is off; otherwise it is emailed
 
 
 class MemberUpdate(BaseModel):

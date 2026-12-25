@@ -1,99 +1,68 @@
-import React, { useState } from 'react';
-import { Link as RouterLink, useNavigate } from 'react-router-dom';
-import {
-  Alert,
-  Box,
-  Button,
-  CircularProgress,
-  Link,
-  Paper,
-  TextField,
-  Typography,
-} from '@mui/material';
-import DirectionsCarIcon from '@mui/icons-material/DirectionsCar';
+import { useState, type FormEvent } from 'react';
+import { Link as RouterLink, Navigate, useLocation } from 'react-router-dom';
+import { Alert, Box, Button, Link, TextField } from '@mui/material';
 import { useAuth } from '../hooks/useAuth';
+import AuthShell from '../components/AuthShell';
+import { errorText } from '../components/platform/shared';
 
 export default function LoginPage() {
+  const { user, login, answerTwoFactor } = useAuth();
+  const notice = (useLocation().state as { notice?: string } | null)?.notice;
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [challenge, setChallenge] = useState('');
+  const [code, setCode] = useState('');
+  const [recovery, setRecovery] = useState(false);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
-  const { login } = useAuth();
-  const navigate = useNavigate();
+  const [busy, setBusy] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  if (user) return <Navigate to="/" replace />;
+
+  const run = async (e: FormEvent, action: () => Promise<void>) => {
     e.preventDefault();
     setError('');
-    setLoading(true);
+    setBusy(true);
     try {
-      await login(email, password);
-      navigate('/');
-    } catch {
-      setError('Invalid email or password');
+      await action();
+    } catch (err) {
+      const text = errorText(err);
+      if (/invalid or expired token|sign in again/i.test(text)) {
+        setChallenge('');
+        setError('That took too long. Sign in again.');
+      } else setError(text);
+      setCode('');
     } finally {
-      setLoading(false);
+      setBusy(false);
     }
   };
 
-  return (
-    <Box
-      sx={{
-        minHeight: '100vh',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'center',
-        bgcolor: 'grey.100',
-        px: 2,
-      }}
-    >
-      <Paper elevation={3} sx={{ p: 4, width: '100%', maxWidth: 400 }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 3 }}>
-          <DirectionsCarIcon color="primary" fontSize="large" />
-          <Typography variant="h5" fontWeight={700}>
-            VCMS
-          </Typography>
-        </Box>
-        <Typography variant="body2" color="text.secondary" mb={3}>
-          Vehicle Clearing Management System
-        </Typography>
-
+  if (challenge) {
+    return (
+      <AuthShell title="Enter your code" intro={recovery ? 'Use one of the recovery codes you saved. Each one works once.' : 'Open your authenticator app and enter the 6-digit code for VCMS.'}
+        footer={<>
+          <Link component="button" type="button" onClick={() => { setRecovery(!recovery); setCode(''); setError(''); }}>{recovery ? 'Use my authenticator app' : "I don't have my phone"}</Link>
+          <Box sx={{ mt: 1 }}><Link component="button" type="button" onClick={() => { setChallenge(''); setCode(''); setError(''); }}>Sign in as someone else</Link></Box>
+        </>}>
         {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
-
-        <Box component="form" onSubmit={handleSubmit}>
-          <TextField
-            label="Email"
-            type="email"
-            fullWidth
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            sx={{ mb: 2 }}
-            autoComplete="email"
-          />
-          <TextField
-            label="Password"
-            type="password"
-            fullWidth
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            sx={{ mb: 3 }}
-            autoComplete="current-password"
-          />
-          <Button
-            type="submit"
-            variant="contained"
-            fullWidth
-            size="large"
-            disabled={loading}
-          >
-            {loading ? <CircularProgress size={24} color="inherit" /> : 'Sign In'}
-          </Button>
+        <Box component="form" onSubmit={(e) => run(e, () => answerTwoFactor(challenge, code))}>
+          <TextField key={String(recovery)} autoFocus required fullWidth label={recovery ? 'Recovery code' : '6-digit code'} value={code} onChange={(e) => setCode(e.target.value)} autoComplete="one-time-code"
+            inputProps={{ inputMode: recovery ? 'text' : 'numeric', maxLength: recovery ? 14 : 7 }} sx={{ mb: 2 }} />
+          <Button type="submit" variant="contained" size="large" fullWidth disabled={busy || code.trim().length < 6}>Sign in</Button>
         </Box>
-        <Typography variant="body2" mt={3} textAlign="center">
-          New here? <Link component={RouterLink} to="/signup">Create an account</Link>
-        </Typography>
-      </Paper>
-    </Box>
+      </AuthShell>
+    );
+  }
+
+  return (
+    <AuthShell title="Sign in" footer={<>New here? <Link component={RouterLink} to="/signup">Create an account</Link></>}>
+      {notice && !error && <Alert severity="success" sx={{ mb: 2 }}>{notice}</Alert>}
+      {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+      <Box component="form" onSubmit={(e) => run(e, async () => { const c = await login(email, password); if (c) { setChallenge(c); setPassword(''); } })}>
+        <TextField autoFocus required fullWidth label="Email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} autoComplete="email" sx={{ mb: 2 }} />
+        <TextField required fullWidth label="Password" type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="current-password" sx={{ mb: 1 }} />
+        <Box sx={{ mb: 2.5 }}><Link component={RouterLink} to="/forgot-password" variant="body2">Forgot your password?</Link></Box>
+        <Button type="submit" variant="contained" size="large" fullWidth disabled={busy}>Sign in</Button>
+      </Box>
+    </AuthShell>
   );
 }

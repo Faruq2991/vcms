@@ -46,12 +46,15 @@ def _make_token(sub: int, token_type: str, expires: timedelta, extra: Optional[d
     return jwt.encode(payload, settings.SECRET_KEY, algorithm=settings.ALGORITHM)
 
 
-def create_access_token(user_id: int, role: str) -> str:
-    return _make_token(user_id, "access", timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES), {"role": role})
+TOKEN_LIFETIME = {
+    "access": timedelta(minutes=settings.ACCESS_TOKEN_EXPIRE_MINUTES),
+    "refresh": timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS),
+    "two_factor": timedelta(minutes=5),  # password was right, code still needed; opens nothing else
+}
 
 
-def create_refresh_token(user_id: int) -> str:
-    return _make_token(user_id, "refresh", timedelta(days=settings.REFRESH_TOKEN_EXPIRE_DAYS))
+def create_token(user: User, token_type: str) -> str:
+    return _make_token(user.id, token_type, TOKEN_LIFETIME[token_type], {"ver": user.token_version})
 
 
 def decode_token(token: str) -> dict:
@@ -79,6 +82,8 @@ def load_user_from_token(token: str, expected_type: str, db: Session) -> User:
     user = db.get(User, user_id)
     if user is None or not user.is_active:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="User not found or inactive")
+    if payload.get("ver", 0) != user.token_version:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Session ended, sign in again")
     if user.organisation is not None and not user.organisation.is_active:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Organisation is suspended")
     return user
@@ -97,10 +102,19 @@ def get_current_user(
     return load_user_from_token(credentials.credentials, "access", db)
 
 
+def ensure_account_ready(user: User) -> None:
+    """Until these are done, a signed-in person can only reach the /auth endpoints that do them."""
+    if user.must_verify_email:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Confirm your email address first")
+    if user.must_set_up_two_factor:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Set up two-factor login first")
+
+
 def current_member(user: User = Depends(get_current_user)) -> User:
     """Any user that belongs to an organisation (owner / manager / staff)."""
     if user.organisation_id is None:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="No organisation access")
+    ensure_account_ready(user)
     return user
 
 
@@ -137,6 +151,7 @@ require_manager = require_roles(UserRole.OWNER, UserRole.MANAGER)
 def require_platform_admin(user: User = Depends(get_current_user)) -> User:
     if user.role != UserRole.PLATFORM_ADMIN:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Platform admin only")
+    ensure_account_ready(user)
     return user
 
 
