@@ -1,6 +1,6 @@
 """
 Financials — view: any member. Edit costs / record payments: managers+.
-Payment records are append-only: no endpoint edits or deletes them.
+Payment records are never edited or deleted. A mistake is voided and stays in the list.
 """
 from datetime import datetime, timezone
 from typing import List
@@ -67,23 +67,40 @@ def record_payment(
 
     payment = PaymentRecord(
         organisation_id=user.organisation_id, financials_id=fin.id,
-        amount=payload.amount, currency=payload.currency, payment_method=payload.payment_method,
+        amount=payload.amount, currency=fin.currency, payment_method=payload.payment_method,
         reference=payload.reference, notes=payload.notes,
         paid_at=payload.paid_at or datetime.now(timezone.utc), recorded_by_id=user.id,
     )
     db.add(payment)
     log_action(db, "payment.recorded", "payment", vehicle_id=vehicle_id, user=user,
                ip_address=get_client_ip(request),
-               changes={"amount": str(payload.amount), "currency": payload.currency, "reference": payload.reference})
+               changes={"amount": str(payload.amount), "currency": fin.currency, "reference": payload.reference})
     db.commit()
     db.refresh(payment)
 
     background_tasks.add_task(dispatch_event, user.organisation_id, WebhookEvent.PAYMENT_RECORDED,
                               {"vehicle_id": vehicle_id, "vin": vehicle.vin,
-                               "amount": str(payload.amount), "currency": payload.currency})
+                               "amount": str(payload.amount), "currency": fin.currency})
     return payment
 
 
 @router.get("/payments", response_model=List[PaymentOut])
 def list_payments(vehicle_id: int, db: Session = Depends(get_db), user: User = Depends(current_member)):
     return _get_fin(db, vehicle_id, user).payments
+
+
+@router.post("/payments/{payment_id}/void", response_model=FinancialsOut)
+def void_payment(
+    vehicle_id: int, payment_id: int, request: Request,
+    db: Session = Depends(get_db), user: User = Depends(require_manager),
+):
+    fin = _get_fin(db, vehicle_id, user)
+    payment = next((p for p in fin.payments if p.id == payment_id and p.voided_at is None), None)
+    if payment is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Payment not found")
+    payment.voided_at = datetime.now(timezone.utc)
+    log_action(db, "payment.voided", "payment", entity_id=payment.id, vehicle_id=vehicle_id, user=user,
+               ip_address=get_client_ip(request), changes={"amount": str(payment.amount), "reference": payment.reference})
+    db.commit()
+    db.refresh(fin)
+    return FinancialsOut.from_orm_with_computed(fin)

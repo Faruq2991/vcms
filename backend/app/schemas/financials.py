@@ -1,34 +1,29 @@
 from datetime import datetime
 from decimal import Decimal
-from typing import List, Optional
+from typing import Annotated, List, Optional
 
-from pydantic import BaseModel, ConfigDict, field_validator
+from pydantic import BaseModel, ConfigDict, Field
+
+
+Cost = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
 
 
 class FinancialsUpdate(BaseModel):
-    customs_duty: Optional[Decimal] = None
-    clearing_fee: Optional[Decimal] = None
-    port_charges: Optional[Decimal] = None
-    transport_fee: Optional[Decimal] = None
-    other_charges: Optional[Decimal] = None
-    currency: Optional[str] = None
-    notes: Optional[str] = None
+    """Send only the costs that changed."""
+    customs_duty: Cost = Decimal(0)
+    clearing_fee: Cost = Decimal(0)
+    port_charges: Cost = Decimal(0)
+    transport_fee: Cost = Decimal(0)
+    other_charges: Cost = Decimal(0)
+    notes: Optional[str] = Field(default=None, max_length=2000)
 
 
 class PaymentIn(BaseModel):
-    amount: Decimal
-    currency: str = "NGN"
-    payment_method: Optional[str] = None
-    reference: Optional[str] = None
-    notes: Optional[str] = None
+    amount: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
+    payment_method: Optional[str] = Field(default=None, max_length=50)
+    reference: Optional[str] = Field(default=None, max_length=255)
+    notes: Optional[str] = Field(default=None, max_length=2000)
     paid_at: Optional[datetime] = None
-
-    @field_validator("amount")
-    @classmethod
-    def amount_positive(cls, v: Decimal) -> Decimal:
-        if v <= 0:
-            raise ValueError("Payment amount must be positive")
-        return v
 
 
 class PaymentOut(BaseModel):
@@ -42,6 +37,7 @@ class PaymentOut(BaseModel):
     notes: Optional[str] = None
     paid_at: datetime
     created_at: datetime
+    voided_at: Optional[datetime] = None
 
 
 class FinancialsOut(BaseModel):
@@ -71,7 +67,7 @@ class FinancialsOut(BaseModel):
             obj.transport_fee or 0,
             obj.other_charges or 0,
         ])
-        paid = sum(p.amount for p in obj.payments) if obj.payments else Decimal(0)
+        paid = sum((p.amount for p in obj.payments if p.voided_at is None), Decimal(0))
         data = {
             "id": obj.id,
             "vehicle_id": obj.vehicle_id,

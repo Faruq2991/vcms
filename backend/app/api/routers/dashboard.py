@@ -28,7 +28,8 @@ def get_dashboard(db: Session = Depends(get_db), user: User = Depends(current_me
         Financials.customs_duty + Financials.clearing_fee + Financials.port_charges
         + Financials.transport_fee + Financials.other_charges
     )).filter(Financials.organisation_id == org).scalar() or 0
-    paid = db.query(func.sum(PaymentRecord.amount)).filter(PaymentRecord.organisation_id == org).scalar() or 0
+    paid = db.query(func.sum(PaymentRecord.amount)).filter(
+        PaymentRecord.organisation_id == org, PaymentRecord.voided_at.is_(None)).scalar() or 0
 
     recent = (db.query(AuditLog).filter(AuditLog.organisation_id == org)
               .order_by(AuditLog.created_at.desc()).limit(10).all())
