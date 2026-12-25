@@ -449,3 +449,15 @@ Appearance only, and only for the platform manager. Nothing works differently, a
 - Status is always shown with an icon and a word, never by colour alone.
 
 Checked with no customers and with seven, at desktop, tablet and phone widths. Eight customer and sign-in screens were compared with the previous version and are pixel-identical.
+
+---
+
+# Addendum — Step 10: Platform look, remaining pages (December 25, 2026)
+
+Appearance only, platform manager only. No server code changed.
+
+- **Organisations:** filters are now buttons with counts, each customer has a container with its initials painted by status, seats show as a bar, and a click anywhere on a row opens the account.
+- **Single account:** the customer's container hangs from the crane with the time they have left. The main facts are in cards, each action has an icon, and the history is a timeline. "Record payment" moved from the side list to the top of the page.
+- **Plans:** published plans have a yellow container top and unpublished ones a grey one. A preview shows customers' view of the payment details as they are typed.
+- **Email and How it works** have the same heading band. Their contents are unchanged.
+- Shared pieces are in `frontend/src/components/platform/look.tsx`.

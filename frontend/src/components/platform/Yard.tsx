@@ -2,10 +2,9 @@ import { Link as RouterLink } from 'react-router-dom';
 import { Box, ButtonBase, Typography } from '@mui/material';
 import type { OrgStatus, OrgSummary } from '../../types';
 import { CRANE, NAVY } from '../../theme';
+import { PAINT, steel } from './look';
 import { STATUS } from './shared';
 
-/** Lighter versions of the status colours, for navy. The icon says the same thing, so colour is never the only clue. */
-const PAINT: Record<OrgStatus, string> = { active: '#5CC795', trial: '#7DBCF0', trial_ended: '#FFA766', overdue: '#FFA766', suspended: '#F2938A' };
 const STACK: OrgStatus[] = ['active', 'trial', 'suspended', 'overdue', 'trial_ended']; // ground first; the ones to act on sit on top
 const KEEP: OrgStatus[] = ['trial_ended', 'overdue', 'trial', 'active', 'suspended'];
 const SLOTS = 12;
@@ -33,8 +32,7 @@ export function Yard({ orgs }: { orgs: OrgSummary[] }) {
             const { Icon, label } = STATUS[o.status];
             return (
               <ButtonBase key={o.id} component={RouterLink} to={`/organisations/${o.id}`} title={`${o.name}: ${label}`} aria-label={`${o.name}, ${label}`}
-                sx={{ ...slot, px: 1, gap: 0.5, justifyContent: 'flex-start', color: NAVY, bgcolor: PAINT[o.status],
-                  backgroundImage: 'repeating-linear-gradient(90deg, rgba(16,40,63,.09) 0 2px, transparent 2px 8px)', boxShadow: 'inset 0 0 0 2px rgba(16,40,63,.16)',
+                sx={{ ...steel, ...slot, px: 1, gap: 0.5, justifyContent: 'flex-start', bgcolor: PAINT[o.status],
                   '&:hover': { filter: 'brightness(1.08)' }, '&.Mui-focusVisible': { outline: '3px solid #fff', outlineOffset: '1px', zIndex: 1 } }}>
                 <Icon sx={{ fontSize: 16, flexShrink: 0 }} />
                 <Typography component="span" sx={{ fontSize: 13, fontWeight: 650, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{o.name}</Typography>

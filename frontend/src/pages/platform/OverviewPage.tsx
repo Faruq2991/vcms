@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { Link as RouterLink } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Box, Button, ButtonBase, CircularProgress, Link, Paper, Typography, type SvgIconProps } from '@mui/material';
+import { Alert, Box, Button, ButtonBase, CircularProgress, Link, Paper, Typography } from '@mui/material';
 import AccountBalanceIcon from '@mui/icons-material/AccountBalance';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -14,26 +14,18 @@ import ShoppingBagIcon from '@mui/icons-material/ShoppingBag';
 import { api } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import type { OrgSummary, PlatformOverview } from '../../types';
-import { CRANE, NAVY } from '../../theme';
+import { NAVY } from '../../theme';
+import { Badge, TINT, clearButton, yellowButton, type IconType } from '../../components/platform/look';
 import { Panel, errorText, naira, plural } from '../../components/platform/shared';
 import { Schedule } from '../../components/platform/Schedule';
 import { Trend } from '../../components/platform/Trend';
 import { Yard } from '../../components/platform/Yard';
 
-type IconType = (props: SvgIconProps) => ReactNode;
 interface Task { key: string; Icon: IconType; tint: string; title: string; text: string; action: ReactNode }
-
-const BLUE = '#DDEBF4';
-const AMBER = '#FCE8D2';
-const YELLOW = '#FFF0C4';
 
 function greeting(): string {
   const h = new Date().getHours();
   return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-}
-
-function Badge({ Icon, tint }: { Icon: IconType; tint: string }) {
-  return <Box aria-hidden sx={{ width: 40, height: 40, borderRadius: 1.5, bgcolor: tint, color: NAVY, display: 'grid', placeItems: 'center', flexShrink: 0 }}><Icon sx={{ fontSize: 22 }} /></Box>;
 }
 
 function TaskRow({ t }: { t: Task }) {
@@ -91,25 +83,25 @@ export default function OverviewPage() {
   const setup = [data.email_enabled, data.published_plans > 0, data.payment_instructions_set];
   const setupDone = setup.filter(Boolean).length;
   const tasks: Task[] = data.requests.map((r) => ({
-    key: `r${r.id}`, Icon: ShoppingBagIcon, tint: YELLOW,
+    key: `r${r.id}`, Icon: ShoppingBagIcon, tint: TINT.yellow,
     title: `${r.organisation_name} wants the ${r.plan_name} plan for ${plural(r.months, 'month')}`,
     text: `${r.note ? `${r.requested_by ?? 'They'} wrote: “${r.note}” ` : ''}Once their money arrives, record the payment on their account and the plan starts.`,
     action: <><Button size="small" onClick={() => dismiss.mutate(r.id)} disabled={dismiss.isPending}>Dismiss</Button>{go(`/organisations/${r.organisation_id}`, 'Open account', true)}</>,
   }));
   if (lapsed > 0) tasks.push({
-    key: 'lapsed', Icon: AccessTimeIcon, tint: AMBER, title: `${plural(lapsed, 'organisation')} ${lapsed === 1 ? 'has' : 'have'} run out of time`,
+    key: 'lapsed', Icon: AccessTimeIcon, tint: TINT.amber, title: `${plural(lapsed, 'organisation')} ${lapsed === 1 ? 'has' : 'have'} run out of time`,
     text: 'Their accounts are view-only until they pay. Follow up with them, record a payment or give them more time.', action: go('/organisations?show=lapsed', 'Review them', true),
   });
   if (!data.email_enabled) tasks.push({
-    key: 'email', Icon: MailIcon, tint: BLUE, title: 'Turn on email',
+    key: 'email', Icon: MailIcon, tint: TINT.blue, title: 'Turn on email',
     text: "Until you do, addresses aren't checked and nobody can reset a forgotten password. Do this before real customers join.", action: go('/email', 'See how'),
   });
   if (data.published_plans === 0) tasks.push({
-    key: 'plans', Icon: SellIcon, tint: BLUE, title: 'Set your prices and publish your plans',
+    key: 'plans', Icon: SellIcon, tint: TINT.blue, title: 'Set your prices and publish your plans',
     text: "Customers can't upgrade yet. Three starter plans are ready with example prices for you to change.", action: go('/plans', 'Set up plans'),
   });
   if (!data.payment_instructions_set) tasks.push({
-    key: 'pay', Icon: AccountBalanceIcon, tint: BLUE, title: 'Tell customers how to pay you',
+    key: 'pay', Icon: AccountBalanceIcon, tint: TINT.blue, title: 'Tell customers how to pay you',
     text: 'Add your bank details so customers see them when they ask for a plan.', action: go('/plans', 'Add details'),
   });
 
@@ -126,8 +118,8 @@ export default function OverviewPage() {
               they have left. You can see how many shipments a customer handles, but never the shipments themselves, their documents or clients.
             </Typography>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'center', mt: 2.5 }}>
-              <Button variant="contained" component={RouterLink} to="/organisations" sx={{ bgcolor: CRANE, color: NAVY, '&:hover': { bgcolor: '#FFD769' } }}>See organisations</Button>
-              <Button variant="outlined" component={RouterLink} to="/plans" sx={{ color: '#fff', borderColor: 'rgba(255,255,255,.5)', '&:hover': { borderColor: '#fff', bgcolor: 'rgba(255,255,255,.08)' } }}>Plans and prices</Button>
+              <Button variant="contained" component={RouterLink} to="/organisations" sx={yellowButton}>See organisations</Button>
+              <Button variant="outlined" component={RouterLink} to="/plans" sx={clearButton}>Plans and prices</Button>
               <Link component={RouterLink} to="/guide" sx={{ color: '#fff', textDecorationColor: 'rgba(255,255,255,.5)', ml: 0.5 }}>How it all works</Link>
             </Box>
           </Box>
@@ -138,10 +130,10 @@ export default function OverviewPage() {
       <Box sx={{ maxWidth: 1240 }}>
         {dismiss.isError && <Alert severity="error" sx={{ mb: 2 }}>{errorText(dismiss.error)}</Alert>}
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: '1.35fr 1fr 1fr 1.1fr' }, gap: { xs: 1.5, sm: 2.5 }, mb: 2.5 }}>
-          <Figure Icon={PaymentsIcon} tint={YELLOW} value={naira(data.recurring_ngn)} label="expected each month from paying customers" />
-          <Figure Icon={CheckCircleIcon} tint="#D9F0E4" value={counts.active} label={`paying, of ${plural(counts.total, 'organisation')}`} to="/organisations?show=active" />
-          <Figure Icon={HourglassTopIcon} tint={BLUE} value={counts.trial} label="on a free trial" to="/organisations?show=trial" />
-          <Figure Icon={GroupsIcon} tint={BLUE} value={data.active_users_30d} label="people active in the last 30 days" />
+          <Figure Icon={PaymentsIcon} tint={TINT.yellow} value={naira(data.recurring_ngn)} label="expected each month from paying customers" />
+          <Figure Icon={CheckCircleIcon} tint={TINT.green} value={counts.active} label={`paying, of ${plural(counts.total, 'organisation')}`} to="/organisations?show=active" />
+          <Figure Icon={HourglassTopIcon} tint={TINT.blue} value={counts.trial} label="on a free trial" to="/organisations?show=trial" />
+          <Figure Icon={GroupsIcon} tint={TINT.blue} value={data.active_users_30d} label="people active in the last 30 days" />
         </Box>
 
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', lg: 'minmax(0, 1.8fr) minmax(0, 1fr)' }, columnGap: 2.5, alignItems: 'start' }}>

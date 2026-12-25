@@ -3,11 +3,21 @@ import { Link as RouterLink, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, Link,
-  MenuItem, Snackbar, TextField, Typography,
+  MenuItem, Paper, Snackbar, TextField, Typography,
 } from '@mui/material';
+import BlockIcon from '@mui/icons-material/Block';
+import CheckIcon from '@mui/icons-material/Check';
+import GroupAddIcon from '@mui/icons-material/GroupAdd';
+import LockOpenIcon from '@mui/icons-material/LockOpen';
+import MoreTimeIcon from '@mui/icons-material/MoreTime';
+import PaymentsIcon from '@mui/icons-material/Payments';
+import PhonelinkEraseIcon from '@mui/icons-material/PhonelinkErase';
+import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import { api } from '../../services/api';
 import type { OrgDetail, PlanAdmin } from '../../types';
-import { Panel, STATUS, StatusTag, ago, day, errorText, naira, plural, timeLeft } from '../../components/platform/shared';
+import { CRANE } from '../../theme';
+import { Badge, Banner, PAGE, PAINT, PersonCircle, TINT, steel, yellowButton, type IconType } from '../../components/platform/look';
+import { Panel, STATUS, ago, day, errorText, naira, plural, timeLeft } from '../../components/platform/shared';
 
 type Action = 'payment' | 'trial' | 'plan' | 'seats' | 'suspend' | 'reactivate' | 'void' | 'phone';
 type Call = { method: 'post' | 'patch'; path: string; body?: object; done: string };
@@ -41,12 +51,47 @@ function situation(o: OrgDetail): string {
   }
 }
 
-function ActionRow({ title, text, children }: { title: string; text: string; children: ReactNode }) {
+function ActionRow({ title, text, Icon, tint = TINT.blue, children }: { title: string; text: string; Icon: IconType; tint?: string; children: ReactNode }) {
   return (
-    <Box sx={{ py: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
-      <Typography sx={{ fontWeight: 600 }}>{title}</Typography>
-      <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{text}</Typography>
+    <Box sx={{ py: 1.75, borderTop: '1px solid', borderColor: 'divider', display: 'flex', gap: 1.5 }}>
+      <Badge Icon={Icon} tint={tint} />
+      <Box>
+        <Typography sx={{ fontWeight: 650 }}>{title}</Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>{text}</Typography>
+        {children}
+      </Box>
+    </Box>
+  );
+}
+
+function Fact({ title, value, children }: { title: string; value: ReactNode; children?: ReactNode }) {
+  return (
+    <Paper variant="outlined" sx={{ p: 2 }}>
+      <Typography variant="body2" color="text.secondary">{title}</Typography>
+      <Typography variant="h5" component="p" sx={{ fontSize: 22, lineHeight: 1.25, overflowWrap: 'anywhere' }}>{value}</Typography>
       {children}
+    </Paper>
+  );
+}
+
+const COVERED: Record<OrgDetail['status'], string> = { active: 'Paid up to', trial: 'Free trial until', trial_ended: 'Trial ended on', overdue: 'Paid period ended on', suspended: 'Time ran to' };
+
+/** The customer's own container, hanging from the crane, with the time they have left painted on it. */
+function HangingContainer({ org }: { org: OrgDetail }) {
+  const { Icon, label } = STATUS[org.status];
+  const time = org.access_ends_at ? timeLeft(org.access_ends_at) : 'No end date';
+  return (
+    <Box sx={{ maxWidth: 520, width: '100%', justifySelf: { md: 'end' } }}>
+      <Box aria-hidden sx={{ height: 8, bgcolor: CRANE, borderRadius: '1px', width: '46%', mx: 'auto', position: 'relative', mt: 1 }}>
+        <Box sx={{ position: 'absolute', left: 12, right: 12, top: 8, height: 14, borderLeft: '2px solid #fff', borderRight: '2px solid #fff' }} />
+      </Box>
+      <Box sx={{ ...steel, bgcolor: PAINT[org.status], mt: '14px', px: 2.5, py: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 2, flexWrap: 'wrap' }}>
+        <Box>
+          <Typography variant="h5" component="p" sx={{ fontSize: { xs: 24, lg: 30 }, lineHeight: 1.15 }}>{time[0].toUpperCase() + time.slice(1)}</Typography>
+          {org.access_ends_at && <Typography sx={{ fontWeight: 500 }}>{COVERED[org.status]} {day(org.access_ends_at)}</Typography>}
+        </Box>
+        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, fontWeight: 700 }}><Icon sx={{ fontSize: 20 }} />{label}</Box>
+      </Box>
     </Box>
   );
 }
@@ -173,14 +218,13 @@ export default function OrganisationDetailPage() {
   const suspended = org.status === 'suspended';
 
   return (
-    <Box sx={{ maxWidth: 1120 }}>
-      <Link component={RouterLink} to="/organisations" variant="body2">All organisations</Link>
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, flexWrap: 'wrap', mt: 0.5 }}>
-        <Typography variant="h4" component="h1" sx={{ overflowWrap: 'anywhere' }}>{org.name}</Typography>
-        <StatusTag status={org.status} />
-      </Box>
-      <Typography color="text.secondary" sx={{ maxWidth: '72ch', mt: 0.5, mb: 3 }}>{situation(org)}</Typography>
+    <Box>
+      <Banner title={org.name} above={<Link component={RouterLink} to="/organisations" variant="body2" sx={{ color: '#fff', textDecorationColor: 'rgba(255,255,255,.5)' }}>All organisations</Link>}
+        aside={<HangingContainer org={org} />} actions={<Button variant="contained" sx={yellowButton} onClick={() => open('payment')}>Record payment</Button>}>
+        {situation(org)}
+      </Banner>
 
+      <Box sx={{ maxWidth: PAGE }}>
       {org.open_request && (
         <Alert severity="info" sx={{ mb: 2.5 }} action={<Button color="inherit" size="small" onClick={() => open('payment')}>Record payment</Button>}>
           {org.open_request.requested_by ?? 'The owner'} asked for the {org.open_request.plan_name} plan for {plural(org.open_request.months, 'month')} on {day(org.open_request.created_at)}.
@@ -188,37 +232,42 @@ export default function OrganisationDetailPage() {
         </Alert>
       )}
 
-      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 320px' }, gap: 2.5, alignItems: 'start' }}>
-        <Box sx={{ minWidth: 0 }}>
-          <Panel title="Plan and usage">
-            <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 3 }}>
-              <Box>
-                <Typography sx={{ fontSize: 20, fontWeight: 700 }}>{org.plan_name}</Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {org.plan_price_ngn != null ? `${naira(org.plan_price_ngn)} a month` : 'No plan chosen yet. The trial includes everything.'}
-                </Typography>
-                {org.plan_features.length > 0 && <Box component="ul" sx={{ pl: 2.5, my: 1, fontSize: 14 }}>{org.plan_features.map((f) => <li key={f}>{f}</li>)}</Box>}
-              </Box>
-              <Box>
-                <Typography variant="body2" sx={{ fontWeight: 600 }}>{org.seats_used} of {plural(org.total_seats, 'seat')} used</Typography>
-                <LinearProgress variant="determinate" value={Math.min(100, (org.seats_used / org.total_seats) * 100)} sx={{ height: 8, borderRadius: 1, my: 0.75 }} aria-label="Seats used" />
-                <Typography variant="body2" color="text.secondary">Pending invites count as seats.{org.extra_seats > 0 && ` Includes ${org.extra_seats} extra.`}</Typography>
-                <Typography variant="body2" sx={{ mt: 1.5 }}><b>{org.shipments_this_month}</b> shipments added this month, <b>{org.shipments_total}</b> in total</Typography>
-                <Typography variant="body2" color="text.secondary">Joined {day(org.created_at)}. Active {ago(org.last_active_at)}.</Typography>
-              </Box>
-            </Box>
-          </Panel>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr', lg: 'repeat(4, 1fr)' }, gap: { xs: 1.5, sm: 2.5 }, mb: 2.5 }}>
+        <Fact title="Plan" value={org.plan_name}>
+          <Typography variant="body2" color="text.secondary">{org.plan_price_ngn != null ? `${naira(org.plan_price_ngn)} a month` : 'No plan chosen yet. The trial includes everything.'}</Typography>
+        </Fact>
+        <Fact title="Seats used" value={`${org.seats_used} of ${org.total_seats}`}>
+          <LinearProgress variant="determinate" value={Math.min(100, (org.seats_used / org.total_seats) * 100)} sx={{ height: 8, borderRadius: 1, my: 0.75 }} aria-label="Seats used" />
+          <Typography variant="body2" color="text.secondary">Pending invites count as seats.{org.extra_seats > 0 && ` Includes ${org.extra_seats} extra.`}</Typography>
+        </Fact>
+        <Fact title="Shipments added this month" value={org.shipments_this_month}>
+          <Typography variant="body2" color="text.secondary">{org.shipments_total} in total</Typography>
+        </Fact>
+        <Fact title="Last active" value={ago(org.last_active_at).replace(/^./, (c) => c.toUpperCase())}>
+          <Typography variant="body2" color="text.secondary">Joined {day(org.created_at)}</Typography>
+        </Fact>
+      </Box>
 
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1fr) 340px' }, gap: 2.5, alignItems: 'start' }}>
+        <Box sx={{ minWidth: 0 }}>
+          {org.plan_features.length > 0 && (
+            <Panel title={`What ${org.plan_name} includes`}>
+              <Box component="ul" sx={{ listStyle: 'none', p: 0, m: 0, display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, gap: 1 }}>
+                {org.plan_features.map((f) => <Box component="li" key={f} sx={{ display: 'flex', gap: 1 }}><CheckIcon sx={{ fontSize: 20, color: '#1B7F4B', mt: '2px' }} />{f}</Box>)}
+              </Box>
+            </Panel>
+          )}
           <Panel title="Payments to you" note="What this customer has paid for their subscription.">
             {org.payments.length === 0 && <Typography color="text.secondary">No payments yet. Record one when their money arrives.</Typography>}
             {org.payments.map((p) => (
-              <Box key={p.id} sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, py: 1.25, borderTop: '1px solid', borderColor: 'divider', opacity: p.voided_at ? 0.65 : 1 }}>
-                <Box>
-                  <Typography sx={{ fontWeight: 600, textDecoration: p.voided_at ? 'line-through' : 'none' }}>{naira(p.amount_ngn)} for {p.plan_name}</Typography>
+              <Box key={p.id} sx={{ display: 'flex', gap: 1.5, py: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
+                <Badge Icon={PaymentsIcon} tint={p.voided_at ? TINT.grey : TINT.green} />
+                <Box sx={{ flex: 1, minWidth: 0 }}>
+                  <Typography sx={{ fontWeight: 650, ...(p.voided_at && { textDecoration: 'line-through', color: 'text.secondary' }) }}>{naira(p.amount_ngn)} for {p.plan_name}</Typography>
                   <Typography variant="body2" color="text.secondary">
                     {p.voided_at ? `Voided on ${day(p.voided_at)}` : `Covers ${day(p.period_start)} to ${day(p.period_end)}`}
                   </Typography>
-                  <Typography variant="body2" color="text.secondary">{METHODS[p.method]} on {day(p.paid_at)}{p.reference && `, ref ${p.reference}`}</Typography>
+                  <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{METHODS[p.method]} on {day(p.paid_at)}{p.reference && `, ref ${p.reference}`}</Typography>
                 </Box>
                 {p.id === org.voidable_payment_id && <Button size="small" color="error" onClick={() => open('void')} sx={{ alignSelf: 'center' }}>Void</Button>}
               </Box>
@@ -227,13 +276,14 @@ export default function OrganisationDetailPage() {
 
           <Panel title="People" note="The owner manages their own team. This list is here so you know who to contact.">
             {org.members.map((m) => (
-              <Box key={m.id} sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, py: 1, borderTop: '1px solid', borderColor: 'divider' }}>
-                <Box sx={{ minWidth: 0 }}>
-                  <Typography sx={{ fontWeight: 600 }}>{m.full_name}</Typography>
+              <Box key={m.id} sx={{ display: 'flex', flexWrap: { xs: 'wrap', sm: 'nowrap' }, columnGap: 1.5, alignItems: 'center', py: 1.25, borderTop: '1px solid', borderColor: 'divider', opacity: m.is_active ? 1 : 0.7 }}>
+                <PersonCircle name={m.full_name} />
+                <Box sx={{ minWidth: 0, flex: { xs: '1 1 calc(100% - 52px)', sm: 1 } }}>
+                  <Typography sx={{ fontWeight: 650 }}>{m.full_name}</Typography>
                   <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{m.email}</Typography>
                 </Box>
-                <Box sx={{ textAlign: 'right', flexShrink: 0 }}>
-                  <Typography variant="body2" sx={{ textTransform: 'capitalize' }}>{m.role}{!m.is_active && ' (disabled)'}</Typography>
+                <Box sx={{ textAlign: { sm: 'right' }, flexShrink: 0, pl: { xs: '52px', sm: 0 }, display: { xs: 'flex', sm: 'block' }, gap: 1.5 }}>
+                  <Typography variant="body2" sx={{ textTransform: 'capitalize', fontWeight: m.role === 'owner' ? 650 : 400 }}>{m.role}{!m.is_active && ' (disabled)'}</Typography>
                   <Typography variant="body2" color="text.secondary">Active {ago(m.last_active_at)}</Typography>
                 </Box>
               </Box>
@@ -243,26 +293,30 @@ export default function OrganisationDetailPage() {
 
         <Box>
           <Panel title="Manage this account">
-            <ActionRow title="Record a payment" text="Puts them on a plan and adds the months they paid for."><Button variant="contained" size="small" onClick={() => open('payment')}>Record payment</Button></ActionRow>
-            {org.status !== 'active' && <ActionRow title="Extend the trial" text="Give them more time to decide, for free."><Button variant="outlined" size="small" onClick={() => open('trial')}>Extend trial</Button></ActionRow>}
-            <ActionRow title="Change the plan" text="Switch tier without adding time."><Button variant="outlined" size="small" onClick={() => open('plan')}>Change plan</Button></ActionRow>
-            <ActionRow title="Extra seats" text="Allow more people than the plan includes."><Button variant="outlined" size="small" onClick={() => open('seats')}>Change seats</Button></ActionRow>
-            {org.members.some((m) => m.role === 'owner' && m.two_factor_enabled) && <ActionRow title="Owner lost their phone" text="Turns off their two-factor login so they can set it up again."><Button variant="outlined" size="small" onClick={() => open('phone')}>Reset two-factor</Button></ActionRow>}
-            <ActionRow title={suspended ? 'Reactivate' : 'Suspend'} text={suspended ? 'Let everyone sign in again.' : STATUS.suspended.meaning}>
+            {org.status !== 'active' && <ActionRow Icon={MoreTimeIcon} title="Extend the trial" text="Give them more time to decide, for free."><Button variant="outlined" size="small" onClick={() => open('trial')}>Extend trial</Button></ActionRow>}
+            <ActionRow Icon={SwapHorizIcon} title="Change the plan" text="Switch tier without adding time."><Button variant="outlined" size="small" onClick={() => open('plan')}>Change plan</Button></ActionRow>
+            <ActionRow Icon={GroupAddIcon} title="Extra seats" text="Allow more people than the plan includes."><Button variant="outlined" size="small" onClick={() => open('seats')}>Change seats</Button></ActionRow>
+            {org.members.some((m) => m.role === 'owner' && m.two_factor_enabled) && <ActionRow Icon={PhonelinkEraseIcon} title="Owner lost their phone" text="Turns off their two-factor login so they can set it up again."><Button variant="outlined" size="small" onClick={() => open('phone')}>Reset two-factor</Button></ActionRow>}
+            <ActionRow Icon={suspended ? LockOpenIcon : BlockIcon} tint={suspended ? TINT.green : TINT.red} title={suspended ? 'Reactivate' : 'Suspend'} text={suspended ? 'Let everyone sign in again.' : STATUS.suspended.meaning}>
               {suspended ? <Button variant="outlined" size="small" onClick={() => open('reactivate')}>Reactivate</Button>
                 : <Button variant="outlined" size="small" color="error" onClick={() => open('suspend')}>Suspend</Button>}
             </ActionRow>
           </Panel>
           <Panel title="What you've done here">
             {org.history.length === 0 && <Typography variant="body2" color="text.secondary">Every change you make to this account is listed here.</Typography>}
-            {org.history.map((h) => (
-              <Box key={h.id} sx={{ py: 1, borderTop: '1px solid', borderColor: 'divider' }}>
-                <Typography variant="body2">{historyText(h.action, h.changes)}</Typography>
-                <Typography variant="caption" color="text.secondary">{day(h.created_at)}{h.by && ` by ${h.by}`}</Typography>
-              </Box>
-            ))}
+            <Box component="ol" sx={{ listStyle: 'none', p: 0, m: 0 }}>
+              {org.history.map((h, i) => (
+                <Box component="li" key={h.id} sx={{ position: 'relative', pl: 2.75, pb: i === org.history.length - 1 ? 0 : 2,
+                  '&::before': { content: '""', position: 'absolute', left: 0, top: 6, width: 10, height: 10, borderRadius: '2px', bgcolor: 'primary.main' },
+                  ...(i < org.history.length - 1 && { '&::after': { content: '""', position: 'absolute', left: 4, top: 18, bottom: -4, width: '2px', bgcolor: 'divider' } }) }}>
+                  <Typography variant="body2">{historyText(h.action, h.changes)}</Typography>
+                  <Typography variant="body2" color="text.secondary">{day(h.created_at)}{h.by && ` by ${h.by}`}</Typography>
+                </Box>
+              ))}
+            </Box>
           </Panel>
         </Box>
+      </Box>
       </Box>
 
       {action && plans.data && <ActionDialog key={action} action={action} org={org} plans={plans.data} busy={run.isPending} error={run.isError ? errorText(run.error) : ''} onClose={() => setAction(null)} onRun={(c) => run.mutate(c)} />}

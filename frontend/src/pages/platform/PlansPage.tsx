@@ -4,7 +4,14 @@ import {
   Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, FormControlLabel, Paper,
   Snackbar, Switch, TextField, Typography,
 } from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
+import CheckIcon from '@mui/icons-material/Check';
+import GroupsIcon from '@mui/icons-material/Groups';
+import VisibilityIcon from '@mui/icons-material/Visibility';
+import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import { api } from '../../services/api';
+import { CRANE } from '../../theme';
+import { Banner, PAGE, steel, yellowButton } from '../../components/platform/look';
 import type { PlanAdmin, PlatformSettings } from '../../types';
 import { Panel, errorText, naira, plural } from '../../components/platform/shared';
 
@@ -59,11 +66,21 @@ function PaymentDetails({ onSaved }: { onSaved: (msg: string) => void }) {
   return (
     <Panel title="How customers pay you" note="Customers see this on their Billing page once they ask for a plan. VCMS doesn't collect money itself yet: customers pay you directly, then you record it on their account.">
       {save.isError && <Alert severity="error" sx={{ mb: 1 }}>{errorText(save.error)}</Alert>}
-      <TextField fullWidth multiline minRows={3} margin="dense" label="Payment instructions" placeholder="Bank, account name, account number, and what to put as the reference"
-        value={form.payment_instructions} onChange={(e) => setForm({ ...form, payment_instructions: e.target.value })} inputProps={{ maxLength: 2000 }} />
-      <TextField fullWidth margin="dense" label="Contact for billing questions" placeholder="Phone, WhatsApp or email"
-        value={form.support_contact} onChange={(e) => setForm({ ...form, support_contact: e.target.value })} inputProps={{ maxLength: 255 }} />
-      <Button variant="contained" sx={{ mt: 1 }} disabled={save.isPending} onClick={() => save.mutate()}>Save payment details</Button>
+      <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.3fr) minmax(0, 1fr)' }, gap: 3, alignItems: 'start' }}>
+        <Box>
+          <TextField fullWidth multiline minRows={4} margin="dense" label="Payment instructions" placeholder="Bank, account name, account number, and what to put as the reference"
+            value={form.payment_instructions} onChange={(e) => setForm({ ...form, payment_instructions: e.target.value })} inputProps={{ maxLength: 2000 }} />
+          <TextField fullWidth margin="dense" label="Contact for billing questions" placeholder="Phone, WhatsApp or email"
+            value={form.support_contact} onChange={(e) => setForm({ ...form, support_contact: e.target.value })} inputProps={{ maxLength: 255 }} />
+          <Button variant="contained" sx={{ mt: 1 }} disabled={save.isPending} onClick={() => save.mutate()}>Save payment details</Button>
+        </Box>
+        <Box sx={{ mt: 1, p: 2, borderRadius: 1.5, bgcolor: '#F3F8FA', border: '1px solid', borderColor: 'divider' }}>
+          <Typography variant="body2" color="text.secondary" sx={{ mb: 1 }}>What customers will see</Typography>
+          <Typography sx={{ mb: 1 }}>Your plan starts as soon as we confirm your payment.</Typography>
+          <Typography sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', p: 1.5, bgcolor: '#fff', borderRadius: 1, border: '1px solid', borderColor: 'divider' }}>{form.payment_instructions.trim() || "We'll contact you with payment details."}</Typography>
+          {form.support_contact.trim() && <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5, overflowWrap: 'anywhere' }}>Questions about billing? Contact {form.support_contact}</Typography>}
+        </Box>
+      </Box>
     </Panel>
   );
 }
@@ -77,31 +94,39 @@ export default function PlansPage() {
   if (error || !data) return <Alert severity="error">{errorText(error)}</Alert>;
 
   return (
-    <Box sx={{ maxWidth: 1120 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2 }}>
-        <Typography variant="h4" component="h1">Plans</Typography>
-        <Button variant="contained" onClick={() => setEditing(null)}>New plan</Button>
-      </Box>
-      <Typography color="text.secondary" sx={{ maxWidth: '72ch', mt: 0.5, mb: 3 }}>
+    <Box>
+      <Banner title="Plans" actions={<Button variant="contained" sx={yellowButton} startIcon={<AddIcon />} onClick={() => setEditing(null)}>New plan</Button>}>
         What you sell. Change a plan here and it changes for everyone on it. Customers only see plans you publish.
-      </Typography>
+      </Banner>
+      <Box sx={{ maxWidth: PAGE }}>
       {!data.some((p) => p.is_published) && <Alert severity="warning" sx={{ mb: 2.5 }}>None of these are published. The prices are examples, so set your own before you publish.</Alert>}
 
-      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(250px, 1fr))', gap: 2, mb: 2.5 }}>
+      <Box sx={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(100%, 270px), 1fr))', gap: 2.5, mb: 2.5 }}>
         {data.map((p) => (
-          <Paper key={p.id} variant="outlined" sx={{ p: 2.5, display: 'flex', flexDirection: 'column', borderStyle: p.is_published ? 'solid' : 'dashed' }}>
-            <Typography variant="h6" component="h2">{p.name}</Typography>
-            <Typography variant="body2" color="text.secondary">{p.description}</Typography>
-            <Typography sx={{ fontSize: 26, fontWeight: 700, mt: 1.5 }}>{naira(p.price_ngn)}</Typography>
-            <Typography variant="body2" color="text.secondary">a month, {plural(p.seat_limit, 'seat')}</Typography>
-            <Box component="ul" sx={{ pl: 2.5, my: 1.5, fontSize: 14, flex: 1 }}>{p.features.map((f) => <li key={f}>{f}</li>)}</Box>
-            <Typography variant="body2" sx={{ mb: 1.5 }}>{p.is_published ? 'Published' : 'Not published'}, {plural(p.organisations, 'organisation')} on it</Typography>
-            <Button variant="outlined" onClick={() => setEditing(p)}>Edit {p.name}</Button>
+          <Paper key={p.id} variant="outlined" sx={{ display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            <Box sx={{ ...steel, borderRadius: 0, px: 2.5, py: 1.75, bgcolor: p.is_published ? CRANE : '#C6D3DB', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 1 }}>
+              <Typography variant="h5" component="h2" sx={{ fontSize: 22, overflowWrap: 'anywhere' }}>{p.name}</Typography>
+              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, fontSize: 14, fontWeight: 650, whiteSpace: 'nowrap' }}>
+                {p.is_published ? <VisibilityIcon sx={{ fontSize: 18 }} /> : <VisibilityOffIcon sx={{ fontSize: 18 }} />}{p.is_published ? 'Published' : 'Not published'}
+              </Box>
+            </Box>
+            <Box sx={{ p: 2.5, display: 'flex', flexDirection: 'column', flex: 1 }}>
+              <Typography color="text.secondary">{p.description}</Typography>
+              <Typography variant="h4" component="p" sx={{ mt: 1.5 }}>{naira(p.price_ngn)}</Typography>
+              <Typography variant="body2" color="text.secondary">a month</Typography>
+              <Box component="ul" sx={{ listStyle: 'none', p: 0, my: 2, flex: 1, display: 'grid', gap: 1, alignContent: 'start' }}>
+                <Box component="li" sx={{ display: 'flex', gap: 1, fontWeight: 650 }}><GroupsIcon sx={{ fontSize: 20, color: 'primary.main', mt: '2px' }} />{plural(p.seat_limit, 'seat')}</Box>
+                {p.features.map((f) => <Box component="li" key={f} sx={{ display: 'flex', gap: 1 }}><CheckIcon sx={{ fontSize: 20, color: '#1B7F4B', mt: '2px' }} />{f}</Box>)}
+              </Box>
+              <Typography variant="body2" color="text.secondary" sx={{ py: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>{p.organisations ? `${plural(p.organisations, 'organisation')} on this plan` : 'Nobody is on this plan yet'}</Typography>
+              <Button variant="outlined" onClick={() => setEditing(p)}>Edit {p.name}</Button>
+            </Box>
           </Paper>
         ))}
       </Box>
 
       <PaymentDetails onSaved={setToast} />
+      </Box>
       {editing !== undefined && <PlanDialog plan={editing} onClose={() => setEditing(undefined)} onSaved={(m) => { qc.invalidateQueries({ queryKey: ['platform'] }); setEditing(undefined); setToast(m); }} />}
       <Snackbar open={!!toast} autoHideDuration={4000} anchorOrigin={{ vertical: 'bottom', horizontal: 'center' }} onClose={() => setToast('')} message={toast} />
     </Box>
