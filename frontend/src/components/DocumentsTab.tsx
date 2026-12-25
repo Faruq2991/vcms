@@ -1,0 +1,159 @@
+import React, { useRef, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Alert,
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Chip,
+  CircularProgress,
+  MenuItem,
+  Select,
+  Typography,
+} from '@mui/material';
+import UploadIcon from '@mui/icons-material/Upload';
+import DownloadIcon from '@mui/icons-material/Download';
+import DeleteIcon from '@mui/icons-material/Delete';
+import { api } from '../services/api';
+import type { Document, DocumentType } from '../types';
+
+const DOC_TYPE_LABELS: Record<DocumentType, string> = {
+  bill_of_lading: 'Bill of Lading',
+  customs_form: 'Customs Form',
+  inspection_report: 'Inspection Report',
+  duty_receipt: 'Duty Receipt',
+  release_order: 'Release Order',
+  client_id: 'Client ID',
+  power_of_attorney: 'Power of Attorney',
+  other: 'Other',
+};
+
+export default function DocumentsTab({ vehicleId }: { vehicleId: number }) {
+  const queryClient = useQueryClient();
+  const fileRef = useRef<HTMLInputElement>(null);
+  const [docType, setDocType] = useState<DocumentType>('other');
+  const [uploadError, setUploadError] = useState('');
+
+  const { data: docs, isLoading } = useQuery<Document[]>({
+    queryKey: ['documents', vehicleId],
+    queryFn: () => api.get(`/vehicles/${vehicleId}/documents`).then((r) => r.data),
+  });
+
+  const uploadMutation = useMutation({
+    mutationFn: async (file: File) => {
+      const form = new FormData();
+      form.append('file', file);
+      form.append('doc_type', docType);
+      return api.post(`/vehicles/${vehicleId}/documents`, form, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+    },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['documents', vehicleId] });
+      setUploadError('');
+    },
+    onError: () => setUploadError('Upload failed. Check file type and size (max 20MB).'),
+  });
+
+  const deleteMutation = useMutation({
+    mutationFn: (docId: number) => api.delete(`/vehicles/${vehicleId}/documents/${docId}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['documents', vehicleId] }),
+  });
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (file) uploadMutation.mutate(file);
+    e.target.value = '';
+  };
+
+  if (isLoading) return <CircularProgress />;
+
+  return (
+    <Box>
+      {/* Upload section */}
+      <Card sx={{ mb: 2 }}>
+        <CardContent>
+          <Typography variant="subtitle1" fontWeight={600} mb={2}>Upload Document</Typography>
+          {uploadError && <Alert severity="error" sx={{ mb: 1 }}>{uploadError}</Alert>}
+          <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
+            <Select
+              size="small"
+              value={docType}
+              onChange={(e) => setDocType(e.target.value as DocumentType)}
+              sx={{ minWidth: 180 }}
+            >
+              {Object.entries(DOC_TYPE_LABELS).map(([value, label]) => (
+                <MenuItem key={value} value={value}>{label}</MenuItem>
+              ))}
+            </Select>
+            <input
+              ref={fileRef}
+              type="file"
+              hidden
+              accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx"
+              onChange={handleFileChange}
+            />
+            <Button
+              variant="outlined"
+              startIcon={<UploadIcon />}
+              onClick={() => fileRef.current?.click()}
+              disabled={uploadMutation.isPending}
+            >
+              {uploadMutation.isPending ? 'Uploading...' : 'Choose File'}
+            </Button>
+          </Box>
+          <Typography variant="caption" color="text.secondary" mt={1} display="block">
+            Allowed: PDF, JPG, PNG, WEBP, DOC, DOCX — max 20MB
+          </Typography>
+        </CardContent>
+      </Card>
+
+      {/* Document list */}
+      {docs?.length === 0 ? (
+        <Typography color="text.secondary">No documents uploaded yet.</Typography>
+      ) : (
+        docs?.map((doc) => (
+          <Card key={doc.id} sx={{ mb: 1 }}>
+            <CardContent sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', py: '12px !important' }}>
+              <Box>
+                <Typography variant="body2" fontWeight={600}>{doc.filename}</Typography>
+                <Chip
+                  label={DOC_TYPE_LABELS[doc.doc_type]}
+                  size="small"
+                  variant="outlined"
+                  sx={{ mt: 0.5 }}
+                />
+                {doc.file_size_bytes && (
+                  <Typography variant="caption" color="text.secondary" ml={1}>
+                    {(doc.file_size_bytes / 1024).toFixed(0)} KB
+                  </Typography>
+                )}
+              </Box>
+              <Box sx={{ display: 'flex', gap: 1 }}>
+                <Button
+                  size="small"
+                  startIcon={<DownloadIcon />}
+                  href={`/api/vehicles/${vehicleId}/documents/${doc.id}/download`}
+                  target="_blank"
+                >
+                  Download
+                </Button>
+                <Button
+                  size="small"
+                  color="error"
+                  startIcon={<DeleteIcon />}
+                  onClick={() => {
+                    if (confirm('Delete this document?')) deleteMutation.mutate(doc.id);
+                  }}
+                >
+                  Delete
+                </Button>
+              </Box>
+            </CardContent>
+          </Card>
+        ))
+      )}
+    </Box>
+  );
+}
