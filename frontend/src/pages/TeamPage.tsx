@@ -57,7 +57,7 @@ export default function TeamPage() {
         <Button variant="contained" startIcon={<AddIcon />} onClick={() => setOpen(true)}>Invite person</Button>
       </Box>
       <Typography variant="body2" color="text.secondary" mb={3}>
-        {seatsUsed} of {org?.seat_limit} seats used
+        {seatsUsed} of {org?.total_seats} seats used
       </Typography>
 
       {members.data?.map((m) => (

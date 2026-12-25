@@ -13,7 +13,7 @@ def test_signup_login_me(client):
 
 def test_individual_gets_one_seat_and_cannot_invite(client):
     h = signup(client, "solo@a.example.com", "individual")
-    assert client.get("/api/auth/me", headers=h).json()["organisation"]["seat_limit"] == 1
+    assert client.get("/api/auth/me", headers=h).json()["organisation"]["total_seats"] == 1
     r = client.post("/api/team/invites", json={"email": "x@a.example.com", "role": "staff"}, headers=h)
     assert r.status_code == 402
 

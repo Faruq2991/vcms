@@ -33,6 +33,7 @@ class User(Base):
     hashed_password = Column(String(255), nullable=False)
     role = Column(Enum(UserRole), nullable=False, default=UserRole.STAFF)
     is_active = Column(Boolean, default=True, nullable=False)
+    last_active_at = Column(DateTime(timezone=True))  # sign-in or session renewal (about hourly while in use)
 
     created_at = Column(DateTime(timezone=True), server_default=func.now())
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())

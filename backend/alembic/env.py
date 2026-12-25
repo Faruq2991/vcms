@@ -8,16 +8,17 @@ from app.config import get_settings
 from app.database import Base
 
 # Import all models so Alembic can detect them
-from app.models import user, vehicle, document, financials, audit_log, webhook  # noqa: F401
+from app.models import audit_log, billing, document, financials, organisation, user, vehicle, webhook  # noqa: F401
 
 config = context.config
 settings = get_settings()
 
 # Override sqlalchemy.url from settings (not from alembic.ini)
-config.set_main_option("sqlalchemy.url", settings.DATABASE_URL)
+# "%" must be doubled: ConfigParser treats it as interpolation
+config.set_main_option("sqlalchemy.url", settings.DATABASE_URL.replace("%", "%%"))
 
 if config.config_file_name is not None:
-    fileConfig(config.config_file_name)
+    fileConfig(config.config_file_name, disable_existing_loggers=False)
 
 target_metadata = Base.metadata
 

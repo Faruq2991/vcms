@@ -22,14 +22,31 @@ import MenuIcon from '@mui/icons-material/Menu';
 import DashboardIcon from '@mui/icons-material/Dashboard';
 import DirectionsCarIcon from '@mui/icons-material/DirectionsCar';
 import PeopleIcon from '@mui/icons-material/People';
+import BusinessIcon from '@mui/icons-material/Business';
+import SellIcon from '@mui/icons-material/Sell';
+import MenuBookIcon from '@mui/icons-material/MenuBook';
+import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import { useAuth } from '../hooks/useAuth';
+import { NAVY } from '../theme';
+import TrialBanner from './TrialBanner';
 
 const DRAWER_WIDTH = 240;
 
-const navItems = [
+const CUSTOMER_NAV = [
   { label: 'Dashboard', path: '/', icon: <DashboardIcon /> },
   { label: 'Vehicles', path: '/vehicles', icon: <DirectionsCarIcon /> },
 ];
+const OWNER_NAV = [
+  { label: 'Team', path: '/team', icon: <PeopleIcon /> },
+  { label: 'Billing', path: '/billing', icon: <ReceiptLongIcon /> },
+];
+const PLATFORM_NAV = [
+  { label: 'Overview', path: '/', icon: <DashboardIcon /> },
+  { label: 'Organisations', path: '/organisations', icon: <BusinessIcon /> },
+  { label: 'Plans', path: '/plans', icon: <SellIcon /> },
+  { label: 'How it works', path: '/guide', icon: <MenuBookIcon /> },
+];
+const ROLE_NAME = { platform_admin: 'Platform manager', owner: 'Owner', manager: 'Manager', staff: 'Staff' };
 
 export default function Layout() {
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -43,42 +60,38 @@ export default function Layout() {
     navigate('/login');
   };
 
+  const platform = user?.role === 'platform_admin';
+  const nav = platform ? PLATFORM_NAV : user?.role === 'owner' ? [...CUSTOMER_NAV, ...OWNER_NAV] : CUSTOMER_NAV;
+  const isCurrent = (path: string) => (path === '/' ? location.pathname === '/' : location.pathname.startsWith(path));
+  const drawerPaper = {
+    width: DRAWER_WIDTH, boxSizing: 'border-box',
+    ...(platform && {
+      bgcolor: NAVY, color: '#fff',
+      '& .MuiListItemIcon-root': { color: '#A9BED2' },
+      '& .Mui-selected, & .Mui-selected:hover': { bgcolor: 'rgba(255,255,255,.14)' },
+      '& .MuiListItemButton-root:hover': { bgcolor: 'rgba(255,255,255,.08)' },
+    }),
+  };
+
   const drawer = (
-    <Box>
-      <Toolbar>
-        <Typography variant="h6" fontWeight={700} color="primary">
-          VCMS
-        </Typography>
-      </Toolbar>
-      <Divider />
-      <List>
-        {(user?.role === 'platform_admin' ? [] : navItems).map((item) => (
+    <Box sx={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <Toolbar />
+      <List component="nav" sx={{ flex: 1 }}>
+        {nav.map((item) => (
           <ListItem key={item.path} disablePadding>
-            <ListItemButton
-              component={Link}
-              to={item.path}
-              selected={location.pathname === item.path}
-              onClick={() => setMobileOpen(false)}
-            >
-              <ListItemIcon>{item.icon}</ListItemIcon>
+            <ListItemButton component={Link} to={item.path} selected={isCurrent(item.path)} onClick={() => setMobileOpen(false)}>
+              <ListItemIcon sx={{ minWidth: 40 }}>{item.icon}</ListItemIcon>
               <ListItemText primary={item.label} />
             </ListItemButton>
           </ListItem>
         ))}
-        {user?.role === 'owner' && (
-          <ListItem disablePadding>
-            <ListItemButton
-              component={Link}
-              to="/team"
-              selected={location.pathname === '/team'}
-              onClick={() => setMobileOpen(false)}
-            >
-              <ListItemIcon><PeopleIcon /></ListItemIcon>
-              <ListItemText primary="Team" />
-            </ListItemButton>
-          </ListItem>
-        )}
       </List>
+      <Box sx={{ p: 2, borderTop: '1px solid', borderColor: platform ? 'rgba(255,255,255,.2)' : 'divider' }}>
+        <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{user?.full_name}</Typography>
+        <Typography variant="body2" sx={{ color: platform ? '#A9BED2' : 'text.secondary', overflowWrap: 'anywhere' }}>
+          {user && ROLE_NAME[user.role]}{user?.organisation && ` at ${user.organisation.name}`}
+        </Typography>
+      </Box>
     </Box>
   );
 
@@ -88,21 +101,23 @@ export default function Layout() {
 
       <AppBar
         position="fixed"
-        sx={{ zIndex: (theme) => theme.zIndex.drawer + 1 }}
+        elevation={0}
+        sx={{ zIndex: (theme) => theme.zIndex.drawer + 1, ...(platform && { bgcolor: NAVY, borderBottom: '1px solid rgba(255,255,255,.2)' }) }}
       >
         <Toolbar>
           <IconButton
             color="inherit"
             edge="start"
+            aria-label="Open menu"
             onClick={() => setMobileOpen(!mobileOpen)}
             sx={{ mr: 2, display: { sm: 'none' } }}
           >
             <MenuIcon />
           </IconButton>
           <Typography variant="h6" sx={{ flexGrow: 1 }}>
-            Vehicle Clearing Management
+            {platform ? 'VCMS Platform' : 'VCMS'}
           </Typography>
-          <IconButton onClick={(e) => setAnchorEl(e.currentTarget)}>
+          <IconButton aria-label="Account menu" onClick={(e) => setAnchorEl(e.currentTarget)}>
             <Avatar sx={{ width: 32, height: 32, bgcolor: 'secondary.main' }}>
               {user?.full_name?.[0] ?? 'U'}
             </Avatar>
@@ -116,7 +131,7 @@ export default function Layout() {
               <Typography variant="body2">{user?.email}</Typography>
             </MenuItem>
             <MenuItem disabled>
-              <Typography variant="caption">{user?.organisation?.name ?? 'Platform'} · {user?.role}</Typography>
+              <Typography variant="caption">{user && ROLE_NAME[user.role]}</Typography>
             </MenuItem>
             <Divider />
             <MenuItem onClick={handleLogout}>Logout</MenuItem>
@@ -131,7 +146,7 @@ export default function Layout() {
           display: { xs: 'none', sm: 'block' },
           width: DRAWER_WIDTH,
           flexShrink: 0,
-          '& .MuiDrawer-paper': { width: DRAWER_WIDTH, boxSizing: 'border-box' },
+          '& .MuiDrawer-paper': drawerPaper,
         }}
       >
         {drawer}
@@ -145,7 +160,7 @@ export default function Layout() {
         ModalProps={{ keepMounted: true }}
         sx={{
           display: { xs: 'block', sm: 'none' },
-          '& .MuiDrawer-paper': { width: DRAWER_WIDTH },
+          '& .MuiDrawer-paper': drawerPaper,
         }}
       >
         {drawer}
@@ -160,9 +175,11 @@ export default function Layout() {
           width: { sm: `calc(100% - ${DRAWER_WIDTH}px)` },
           mt: 8,
           minHeight: '100vh',
-          bgcolor: 'grey.50',
+          minWidth: 0,
+          bgcolor: 'background.default',
         }}
       >
+        <TrialBanner />
         <Outlet />
       </Box>
     </Box>

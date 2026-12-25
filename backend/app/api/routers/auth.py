@@ -13,11 +13,11 @@ from sqlalchemy.orm import Session
 
 from app.core.limiter import limiter
 from app.core.security import (
-    DUMMY_HASH, create_access_token, create_refresh_token, current_member, get_client_ip,
+    DUMMY_HASH, create_access_token, create_refresh_token, get_client_ip,
     get_current_user, hash_password, load_user_from_token, verify_password,
 )
 from app.database import get_db
-from app.models.organisation import Invite, Organisation
+from app.models.organisation import Invite, Organisation, as_utc
 from app.models.user import User, UserRole
 from app.schemas.user import AcceptInviteIn, LoginIn, PasswordChange, SignupIn, TokenOut, UserOut
 from app.services.audit_service import log_action
@@ -30,15 +30,13 @@ INDIVIDUAL_SEATS = 1
 COMPANY_SEATS = 5
 
 
-def _tokens(user: User) -> TokenOut:
+def _tokens(db: Session, user: User) -> TokenOut:
+    user.last_active_at = datetime.now(timezone.utc)
+    db.commit()
     return TokenOut(
         access_token=create_access_token(user.id, user.role.value),
         refresh_token=create_refresh_token(user.id),
     )
-
-
-def aware(dt: datetime) -> datetime:
-    return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
 
 
 @router.post("/signup", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
@@ -52,7 +50,6 @@ def signup(request: Request, payload: SignupIn, db: Session = Depends(get_db)):
     org = Organisation(
         name=payload.full_name.strip() if individual else payload.organisation_name.strip(),
         account_type=payload.account_type,
-        plan="trial",
         seat_limit=INDIVIDUAL_SEATS if individual else COMPANY_SEATS,
         trial_ends_at=datetime.now(timezone.utc) + timedelta(days=TRIAL_DAYS),
     )
@@ -70,7 +67,7 @@ def signup(request: Request, payload: SignupIn, db: Session = Depends(get_db)):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists")
     log_action(db, "auth.signup", "organisation", entity_id=org.id, user=user, ip_address=get_client_ip(request))
     db.commit()
-    return _tokens(user)
+    return _tokens(db, user)
 
 
 @router.post("/login", response_model=TokenOut)
@@ -88,7 +85,7 @@ def login(request: Request, payload: LoginIn, db: Session = Depends(get_db)):
 
     log_action(db, "auth.login", "user", entity_id=user.id, user=user, ip_address=get_client_ip(request))
     db.commit()
-    return _tokens(user)
+    return _tokens(db, user)
 
 
 @router.post("/refresh", response_model=TokenOut)
@@ -98,7 +95,7 @@ def refresh(request: Request, db: Session = Depends(get_db)):
     if not header.startswith("Bearer "):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Bearer token required")
     user = load_user_from_token(header[7:], "refresh", db)
-    return _tokens(user)
+    return _tokens(db, user)
 
 
 @router.post("/accept-invite", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
@@ -107,7 +104,7 @@ def accept_invite(request: Request, payload: AcceptInviteIn, db: Session = Depen
     token_hash = hashlib.sha256(payload.token.encode()).hexdigest()
     invite = db.query(Invite).filter(Invite.token_hash == token_hash).first()
     generic = HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invite is invalid or has expired")
-    if invite is None or invite.accepted_at is not None or aware(invite.expires_at) < datetime.now(timezone.utc):
+    if invite is None or invite.accepted_at is not None or as_utc(invite.expires_at) < datetime.now(timezone.utc):
         raise generic
 
     org = db.get(Organisation, invite.organisation_id)
@@ -116,7 +113,7 @@ def accept_invite(request: Request, payload: AcceptInviteIn, db: Session = Depen
     if db.query(User).filter(User.email == invite.email).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists")
     # This invite itself holds a seat, so only reject if other users+invites already fill the plan.
-    if seats_used(db, org.id) - 1 >= org.seat_limit:
+    if seats_used(db, org.id) - 1 >= org.total_seats:
         raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail="Seat limit reached for this organisation")
 
     user = User(
@@ -132,7 +129,7 @@ def accept_invite(request: Request, payload: AcceptInviteIn, db: Session = Depen
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists")
     log_action(db, "auth.invite_accepted", "user", entity_id=user.id, user=user, ip_address=get_client_ip(request))
     db.commit()
-    return _tokens(user)
+    return _tokens(db, user)
 
 
 @router.get("/me", response_model=UserOut)

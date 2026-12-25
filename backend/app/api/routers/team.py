@@ -43,9 +43,9 @@ def create_invite(
     db: Session = Depends(get_db), user: User = Depends(require_owner),
 ):
     org = db.get(Organisation, user.organisation_id)
-    if seats_used(db, org.id) >= org.seat_limit:
+    if seats_used(db, org.id) >= org.total_seats:
         raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED,
-                            detail=f"Your plan allows {org.seat_limit} seat(s). Upgrade to add more people.")
+                            detail=f"Your plan allows {org.total_seats} seat(s). Upgrade to add more people.")
     email = payload.email.lower()
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This email already has an account")
@@ -93,7 +93,7 @@ def update_member(
     if payload.is_active is not None and payload.is_active != member.is_active:
         if payload.is_active:
             org = db.get(Organisation, user.organisation_id)
-            if seats_used(db, org.id) >= org.seat_limit:
+            if seats_used(db, org.id) >= org.total_seats:
                 raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail="Seat limit reached")
         changes["is_active"] = {"from": member.is_active, "to": payload.is_active}
         member.is_active = payload.is_active

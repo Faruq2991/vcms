@@ -3,7 +3,7 @@ import tempfile
 
 # Must be set before the app is imported.
 os.environ.update({
-    "DATABASE_URL": "sqlite://",
+    "DATABASE_URL": os.environ.get("TEST_DATABASE_URL", "sqlite://"),  # point at a throwaway Postgres to test migrations too
     "SECRET_KEY": "x" * 64,
     "ADMIN_EMAIL": "root@platform.example.com",
     "ADMIN_PASSWORD": "platform-admin-password-1",
@@ -13,10 +13,12 @@ os.environ.update({
 
 import pytest
 from fastapi.testclient import TestClient
+from sqlalchemy import text
 
 from app.core.limiter import limiter
 from app.database import Base, engine
-from app.main import app, seed_platform_admin
+from app.bootstrap import init_database
+from app.main import app
 
 limiter.enabled = False
 PW = "correct-horse-battery-1"
@@ -25,8 +27,9 @@ PW = "correct-horse-battery-1"
 @pytest.fixture()
 def client():
     Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
-    seed_platform_admin()
+    with engine.begin() as conn:
+        conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
+    init_database()
     with TestClient(app) as c:
         yield c
 
