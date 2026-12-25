@@ -55,7 +55,8 @@ export default function Layout() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  useEffect(() => window.scrollTo(0, 0), [location.pathname]);
+  // Braces matter: newer browsers return a promise from scrollTo, and React would treat it as a cleanup function.
+  useEffect(() => { window.scrollTo(0, 0); }, [location.pathname]);
 
   const handleLogout = () => {
     logout();
