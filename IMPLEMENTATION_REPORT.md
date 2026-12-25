@@ -461,3 +461,13 @@ Appearance only, platform manager only. No server code changed.
 - **Plans:** published plans have a yellow container top and unpublished ones a grey one. A preview shows customers' view of the payment details as they are typed.
 - **Email and How it works** have the same heading band. Their contents are unchanged.
 - Shared pieces are in `frontend/src/components/platform/look.tsx`.
+
+---
+
+# Addendum — Step 11: Name, icon and collapsible menu (December 25, 2026)
+
+- **Name:** the product is now called D Odogwu on the customer side, the platform side, in emails and in authenticator apps. It is set in `frontend/src/components/Brand.tsx`, `frontend/index.html`, `frontend/public/manifest.json` and `APP_NAME` in `backend/app/config.py`.
+- **Not Customs:** the sign-in pages and every email say it is independent and not part of the Nigeria Customs Service or B'Odogwu, because the names are close and scams have used the B'Odogwu name.
+- **Kept as VCMS on purpose:** the webhook headers, the two-factor encryption label, browser storage keys, the database and the repository. Changing these would break existing logins and integrations.
+- **Icon:** a yellow D drawn as a shipping container, for browser tabs, bookmarks and phone home screens.
+- **Menu:** on larger screens it collapses to icons and the choice is remembered on that device. On phones it opens and closes from the button at the top.

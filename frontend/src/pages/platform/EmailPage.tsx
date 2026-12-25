@@ -2,6 +2,7 @@ import { useMutation, useQuery } from '@tanstack/react-query';
 import { Alert, Box, Button, CircularProgress, Typography } from '@mui/material';
 import { api } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
+import { NAME } from '../../components/Brand';
 import { Banner } from '../../components/platform/look';
 import { Panel, errorText } from '../../components/platform/shared';
 
@@ -11,7 +12,7 @@ SMTP_PORT=587
 SMTP_USER=your-username
 SMTP_PASSWORD=your-password
 SMTP_SECURITY=starttls
-EMAIL_FROM=VCMS <no-reply@your-domain.com>`;
+EMAIL_FROM=${NAME} <no-reply@your-domain.com>`;
 
 export default function EmailPage() {
   const { user } = useAuth();
@@ -21,7 +22,7 @@ export default function EmailPage() {
   if (!data) return <Box display="flex" justifyContent="center" mt={8}><CircularProgress /></Box>;
   return (
     <Box>
-      <Banner title="Email">VCMS sends email to confirm addresses, reset passwords, invite team members and warn people about security changes.</Banner>
+      <Banner title="Email">{NAME} sends email to confirm addresses, reset passwords, invite team members and warn people about security changes.</Banner>
       <Box sx={{ maxWidth: 760 }}>
       <Panel title={data.enabled ? 'Email is on' : 'Email is off'} note={data.enabled ? `Sent as ${data.sender} through ${data.host}. Links open ${data.app_url}.` : 'Customers can sign up and work, but their addresses are not checked and nobody can reset a forgotten password. Turn it on before real customers join.'}>
         {test.isSuccess && <Alert severity="success" sx={{ mb: 1.5 }}>Sent to {user?.email}. If it doesn't arrive, check the spam folder and the sender address.</Alert>}

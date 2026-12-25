@@ -1,5 +1,5 @@
 """
-VCMS — Vehicle Clearing Management System. FastAPI entry point.
+D Odogwu, software for clearing agents. FastAPI entry point.
 """
 from contextlib import asynccontextmanager
 
@@ -23,7 +23,7 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(
-    title="VCMS — Vehicle Clearing Management System",
+    title=settings.APP_NAME,
     description="API for managing vehicle and container imports through Nigerian ports",
     version="1.3.0",
     lifespan=lifespan,

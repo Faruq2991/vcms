@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { NAME } from '../../components/Brand';
 import { Link as RouterLink } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Box, Button, ButtonBase, CircularProgress, Link, Paper, Typography } from '@mui/material';
@@ -114,7 +115,7 @@ export default function OverviewPage() {
               {greeting()}. {tasks.length ? `${plural(tasks.length, 'thing')} ${tasks.length === 1 ? 'is' : 'are'} waiting for you.` : 'Nothing is waiting for you.'}
             </Typography>
             <Typography sx={{ color: '#C9D8E4', mt: 2, maxWidth: '58ch' }}>
-              You're signed in as {user?.full_name}, the platform manager. From here you run VCMS itself: who uses it, what they pay and how long
+              You're signed in as {user?.full_name}, the platform manager. From here you run {NAME} itself: who uses it, what they pay and how long
               they have left. You can see how many shipments a customer handles, but never the shipments themselves, their documents or clients.
             </Typography>
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'center', mt: 2.5 }}>

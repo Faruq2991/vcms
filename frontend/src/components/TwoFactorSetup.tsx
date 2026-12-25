@@ -3,12 +3,13 @@ import { useMutation } from '@tanstack/react-query';
 import { Alert, Box, Button, Checkbox, FormControlLabel, TextField, Typography } from '@mui/material';
 import { QRCodeSVG } from 'qrcode.react';
 import { api, tokenStorage } from '../services/api';
+import { NAME } from './Brand';
 import { errorText } from './platform/shared';
 
 export function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {
   const [saved, setSaved] = useState(false);
   const download = () => {
-    const url = URL.createObjectURL(new Blob([`VCMS recovery codes. Each one works once.\n\n${codes.join('\n')}\n`], { type: 'text/plain' }));
+    const url = URL.createObjectURL(new Blob([`${NAME} recovery codes. Each one works once.\n\n${codes.join('\n')}\n`], { type: 'text/plain' }));
     const a = document.createElement('a');
     a.href = url;
     a.download = 'vcms-recovery-codes.txt';
