@@ -304,7 +304,7 @@ The platform page was a bare list. It didn't say who was signed in, what the pag
 - **Paying early never loses days.** New time starts when the current trial or paid period ends.
 - **Payments are never edited or deleted.** A mistake is voided, which keeps the row and restores the previous plan and end date.
 - **Status is computed from dates, not stored,** so it can't go stale.
-- **Nobody is locked out automatically** when time runs out. The platform manager decides.
+- **When time runs out, the account becomes view-only.** Everyone can still sign in, read records and download documents. Adding or changing vehicles, documents, costs, payments, invites and webhooks is refused by the server until a payment is recorded or the trial is extended. Billing, revoking invites and disabling members keep working. The rule is attached to whole routers, so endpoints added later are covered too.
 - **Only seat limits are enforced per plan.** Feature lists are descriptions.
 - **Starter plans are unpublished.** Their prices are examples, hidden from customers until edited and published.
 - **Privacy:** the platform endpoints return counts of vehicles but no vehicle, document, client or customer payment. A test checks this.
@@ -313,4 +313,4 @@ The platform page was a bare list. It didn't say who was signed in, what the pag
 Alembic now runs at startup behind a lock. A version 1.1 database is recognised and upgraded in place. This was tested by filling a 1.1 database, starting the new version on it, and confirming every record and the signed-in session survived.
 
 ## Verification
-24 backend tests pass on SQLite and on PostgreSQL 16 through the real migrations. The new screens were driven in a browser at desktop and phone widths. The Docker images have still not been built in the development environment.
+25 backend tests pass on SQLite and on PostgreSQL 16 through the real migrations. The new screens were driven in a browser at desktop and phone widths. The Docker images have still not been built in the development environment.

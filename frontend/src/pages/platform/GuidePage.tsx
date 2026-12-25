@@ -35,7 +35,7 @@ export default function GuidePage() {
           <li><b>They ask for a plan</b> from their Billing page. The request shows up on your overview.</li>
           <li><b>They pay you</b> using the instructions you set under Plans.</li>
           <li><b>You record the payment</b> on their account. Their plan starts immediately, and unused trial days are kept.</li>
-          <li><b>When time runs out</b>, the owner sees a notice and they appear in your list to follow up. Nobody is locked out automatically. That is your decision.</li>
+          <li><b>When time runs out</b>, the account becomes view-only. Everyone can still sign in, see their records and download documents, but not add or change anything. Recording a payment or extending the trial opens it up again straight away.</li>
         </Box>
       </Panel>
 

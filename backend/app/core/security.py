@@ -104,6 +104,24 @@ def current_member(user: User = Depends(get_current_user)) -> User:
     return user
 
 
+def ensure_writable(user: User) -> None:
+    if user.organisation.is_read_only:
+        what = "free trial" if user.organisation.status == "trial_ended" else "plan"
+        raise HTTPException(
+            status_code=status.HTTP_402_PAYMENT_REQUIRED,
+            detail=f"Your {what} has ended, so records can be viewed but not changed. The owner can choose a plan under Billing.",
+        )
+
+
+def writes_need_live_plan(request: Request, user: User = Depends(current_member)) -> None:
+    """
+    Attach to a whole router. Reading always works; anything else needs a running
+    trial or plan. Being router-wide, it also covers endpoints added later.
+    """
+    if request.method not in ("GET", "HEAD", "OPTIONS"):
+        ensure_writable(user)
+
+
 def require_roles(*roles: UserRole):
     def dependency(user: User = Depends(current_member)) -> User:
         if user.role not in roles:

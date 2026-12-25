@@ -8,7 +8,7 @@ from typing import List
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
-from app.core.security import current_member, get_client_ip, require_manager
+from app.core.security import current_member, get_client_ip, require_manager, writes_need_live_plan
 from app.core.tenancy import get_owned
 from app.database import get_db
 from app.models.financials import Financials, PaymentRecord
@@ -19,7 +19,7 @@ from app.schemas.financials import FinancialsOut, FinancialsUpdate, PaymentIn, P
 from app.services.audit_service import log_action
 from app.services.webhook_service import dispatch_event
 
-router = APIRouter(prefix="/vehicles/{vehicle_id}/financials", tags=["financials"])
+router = APIRouter(prefix="/vehicles/{vehicle_id}/financials", tags=["financials"], dependencies=[Depends(writes_need_live_plan)])
 
 
 def _get_fin(db: Session, vehicle_id: int, user: User) -> Financials:

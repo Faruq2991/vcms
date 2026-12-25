@@ -7,13 +7,14 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import { isAxiosError } from 'axios';
 import { api } from '../services/api';
-import { useAuth } from '../hooks/useAuth';
+import { useAuth, useReadOnly } from '../hooks/useAuth';
 import type { Invite, User } from '../types';
 
 export default function TeamPage() {
   const qc = useQueryClient();
   const { user } = useAuth();
   const org = user?.organisation;
+  const readOnly = useReadOnly();
   const [open, setOpen] = useState(false);
   const [email, setEmail] = useState('');
   const [role, setRole] = useState<'manager' | 'staff'>('staff');
@@ -54,7 +55,7 @@ export default function TeamPage() {
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
         <Typography variant="h5" fontWeight={700}>Team</Typography>
-        <Button variant="contained" startIcon={<AddIcon />} onClick={() => setOpen(true)}>Invite person</Button>
+        <Button variant="contained" disabled={readOnly} startIcon={<AddIcon />} onClick={() => setOpen(true)}>Invite person</Button>
       </Box>
       <Typography variant="body2" color="text.secondary" mb={3}>
         {seatsUsed} of {org?.total_seats} seats used

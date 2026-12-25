@@ -23,6 +23,7 @@ import {
 import AddIcon from '@mui/icons-material/Add';
 import SearchIcon from '@mui/icons-material/Search';
 import { api } from '../services/api';
+import { useReadOnly } from '../hooks/useAuth';
 import type { VehicleListItem, VehicleStatus } from '../types';
 
 const STATUS_COLORS: Record<VehicleStatus, 'info' | 'warning' | 'error' | 'success' | 'default'> = {
@@ -35,6 +36,7 @@ const STATUS_COLORS: Record<VehicleStatus, 'info' | 'warning' | 'error' | 'succe
 };
 
 export default function VehiclesPage() {
+  const readOnly = useReadOnly();
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<VehicleStatus | ''>('');
 
@@ -53,14 +55,14 @@ export default function VehiclesPage() {
     <Box>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
         <Typography variant="h5" fontWeight={700}>Vehicles</Typography>
-        <Button
+        {!readOnly && <Button
           variant="contained"
           startIcon={<AddIcon />}
           component={Link}
           to="/vehicles/new"
         >
           Add Vehicle
-        </Button>
+        </Button>}
       </Box>
 
       {/* Filters */}

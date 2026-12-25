@@ -8,7 +8,7 @@ from typing import List
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
-from app.core.security import require_owner
+from app.core.security import ensure_writable, require_owner
 from app.core.tenancy import get_owned
 from app.database import get_db
 from app.models.user import User
@@ -27,6 +27,7 @@ def list_webhooks(db: Session = Depends(get_db), user: User = Depends(require_ow
 
 @router.post("", response_model=WebhookCreated, status_code=status.HTTP_201_CREATED)
 def create_webhook(payload: WebhookCreate, db: Session = Depends(get_db), user: User = Depends(require_owner)):
+    ensure_writable(user)
     count = db.query(Webhook).filter(Webhook.organisation_id == user.organisation_id).count()
     if count >= MAX_WEBHOOKS_PER_ORG:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Webhook limit reached")

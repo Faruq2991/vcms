@@ -8,7 +8,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Re
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
-from app.core.security import current_member, get_client_ip, require_manager
+from app.core.security import current_member, get_client_ip, require_manager, writes_need_live_plan
 from app.core.tenancy import get_owned
 from app.database import get_db
 from app.models.document import Document, DocumentType
@@ -20,7 +20,7 @@ from app.services.audit_service import log_action
 from app.services.file_service import get_file_path, save_upload
 from app.services.webhook_service import dispatch_event
 
-router = APIRouter(prefix="/vehicles/{vehicle_id}/documents", tags=["documents"])
+router = APIRouter(prefix="/vehicles/{vehicle_id}/documents", tags=["documents"], dependencies=[Depends(writes_need_live_plan)])
 
 
 def _get_doc(db: Session, vehicle_id: int, doc_id: int, user: User) -> Document:

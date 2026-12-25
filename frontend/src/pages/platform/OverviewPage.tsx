@@ -78,7 +78,7 @@ export default function OverviewPage() {
         )}
         {lapsed > 0 && (
           <Task title={`${plural(lapsed, 'organisation')} ${lapsed === 1 ? 'has' : 'have'} run out of time`} action={<Button size="small" variant="contained" component={RouterLink} to="/organisations?show=lapsed">Review them</Button>}>
-            Their trial or paid period has ended. They can still sign in until you decide: follow up, extend the trial or suspend.
+            Their accounts are view-only until they pay. Follow up with them, record a payment or give them more time.
           </Task>
         )}
       </Panel>

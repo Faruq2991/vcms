@@ -1,4 +1,4 @@
-import { useNavigate } from 'react-router-dom';
+import { Navigate, useNavigate } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useForm } from 'react-hook-form';
 import {
@@ -13,6 +13,8 @@ import {
 } from '@mui/material';
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { api } from '../services/api';
+import { useReadOnly } from '../hooks/useAuth';
+import { errorText } from '../components/platform/shared';
 import type { Vehicle } from '../types';
 
 interface FormData {
@@ -32,6 +34,7 @@ interface FormData {
 }
 
 export default function NewVehiclePage() {
+  const readOnly = useReadOnly();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { register, handleSubmit, formState: { errors } } = useForm<FormData>();
@@ -49,6 +52,8 @@ export default function NewVehiclePage() {
     mutation.mutate(data);
   };
 
+  if (readOnly) return <Navigate to="/vehicles" replace />;
+
   return (
     <Box>
       <Button startIcon={<ArrowBackIcon />} onClick={() => navigate('/vehicles')} sx={{ mb: 2 }}>
@@ -58,7 +63,7 @@ export default function NewVehiclePage() {
 
       {mutation.isError && (
         <Alert severity="error" sx={{ mb: 2 }}>
-          Failed to create vehicle. Check that the VIN is unique.
+          {errorText(mutation.error)}
         </Alert>
       )}
 

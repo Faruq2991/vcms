@@ -56,6 +56,11 @@ class Organisation(Base):
         return "overdue" if self.paid_until else "trial_ended"
 
     @property
+    def is_read_only(self) -> bool:
+        """Time has run out: records can be viewed but not added or changed until a payment or extension."""
+        return self.status in ("trial_ended", "overdue")
+
+    @property
     def access_ends_at(self):
         """When the current paid period or trial runs out (whichever is later)."""
         dates = [as_utc(d) for d in (self.trial_ends_at, self.paid_until) if d]

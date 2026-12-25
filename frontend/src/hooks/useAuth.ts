@@ -18,6 +18,9 @@ export interface AuthContextValue {
   logout: () => void;
 }
 
+/** True when the organisation's trial or plan has ended: hide anything that adds or changes records. */
+export const useReadOnly = () => !!useAuth().user?.organisation?.is_read_only;
+
 export const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function useAuth(): AuthContextValue {

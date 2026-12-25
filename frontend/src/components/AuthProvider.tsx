@@ -21,6 +21,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       .finally(() => setIsLoading(false));
   }, []);
 
+  // Pick up changes such as a confirmed payment when the person returns to the tab.
+  useEffect(() => {
+    const refresh = () => {
+      if (document.visibilityState === 'visible' && tokenStorage.getAccess()) {
+        api.get<User>('/auth/me').then((res) => setUser(res.data)).catch(() => undefined);
+      }
+    };
+    document.addEventListener('visibilitychange', refresh);
+    return () => document.removeEventListener('visibilitychange', refresh);
+  }, []);
+
   const finish = useCallback(async (tokens: TokenResponse) => {
     tokenStorage.set(tokens);
     const me = await api.get<User>('/auth/me');
