@@ -10,7 +10,7 @@ const MARKS = [0, 7, 30, 60];
 
 /** Read like a berth schedule: each row is a customer, each bar the time they have left. */
 export function Schedule({ rows }: { rows: OrgSummary[] }) {
-  const grid = { display: 'grid', gridTemplateColumns: { xs: '1fr', md: '190px 1fr 170px' }, columnGap: 2, alignItems: 'center' };
+  const grid = { display: 'grid', gridTemplateColumns: { xs: '1fr', md: '170px 1fr 118px' }, columnGap: 2, alignItems: 'center' };
   return (
     <Box>
       <Box sx={{ ...grid, display: { xs: 'none', md: 'grid' } }}>
@@ -34,7 +34,7 @@ export function Schedule({ rows }: { rows: OrgSummary[] }) {
               <Link component={RouterLink} to={`/organisations/${o.id}`} underline="hover" color="text.primary" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{o.name}</Link>
               <Box><StatusTag status={o.status} /></Box>
             </Box>
-            <Box aria-hidden sx={{ position: 'relative', height: 18, bgcolor: '#EDF1F5' }}>
+            <Box aria-hidden sx={{ position: 'relative', height: 18, borderRadius: '4px', overflow: 'hidden', bgcolor: '#E6EDF1' }}>
               {MARKS.map((m) => <Box key={m} sx={{ position: 'absolute', top: 0, bottom: 0, left: pos(m), width: m ? '1px' : '2px', bgcolor: m ? '#C9D3DC' : 'text.primary' }} />)}
               <Box sx={{
                 position: 'absolute', top: 3, height: 12, left: pos(Math.min(d, 0)),

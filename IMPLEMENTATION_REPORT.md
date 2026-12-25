@@ -437,3 +437,15 @@ Adds issues, free days and three document types. A shipment that was on "Customs
 - Row-level security in PostgreSQL, login tokens in HTTP-only cookies, a log of document downloads.
 - Privacy policy, data access and deletion requests, encrypted backups.
 - Client view, reports and duty estimator.
+
+---
+
+# Addendum — Step 9: Platform account, new look (December 25, 2026)
+
+Appearance only, and only for the platform manager. Nothing works differently, and no server code changed.
+
+- **Own theme** (`platformTheme` in `frontend/src/theme.ts`): harbour navy, crane yellow for the main action and your place in the menu, and a wide cut of the same typeface for headings. Customer screens keep the original theme and don't download the extra font.
+- **Overview page** redesigned: a banner that says how many things need attention, and a "yard" where every customer is a container coloured by status and links to its account. Figures, to-do list, time left and trends are all still there.
+- Status is always shown with an icon and a word, never by colour alone.
+
+Checked with no customers and with seven, at desktop, tablet and phone widths. Eight customer and sign-in screens were compared with the previous version and are pixel-identical.
