@@ -41,7 +41,7 @@ def start_setup(user: User) -> tuple:
     secret = pyotp.random_base32()
     user.totp_secret = _box().encrypt(secret.encode()).decode()
     user.totp_enabled_at = None
-    return secret, pyotp.TOTP(secret).provisioning_uri(name=user.email, issuer_name="VCMS")
+    return secret, pyotp.TOTP(secret).provisioning_uri(name=user.email, issuer_name=settings.APP_NAME)
 
 
 def new_recovery_codes(user: User) -> list:

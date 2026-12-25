@@ -11,6 +11,7 @@ import VisibilityIcon from '@mui/icons-material/Visibility';
 import VisibilityOffIcon from '@mui/icons-material/VisibilityOff';
 import { api } from '../../services/api';
 import { CRANE } from '../../theme';
+import { NAME } from '../../components/Brand';
 import { Banner, PAGE, steel, yellowButton } from '../../components/platform/look';
 import type { PlanAdmin, PlatformSettings } from '../../types';
 import { Panel, errorText, naira, plural } from '../../components/platform/shared';
@@ -64,7 +65,7 @@ function PaymentDetails({ onSaved }: { onSaved: (msg: string) => void }) {
   });
   if (!form) return null;
   return (
-    <Panel title="How customers pay you" note="Customers see this on their Billing page once they ask for a plan. VCMS doesn't collect money itself yet: customers pay you directly, then you record it on their account.">
+    <Panel title="How customers pay you" note={`Customers see this on their Billing page once they ask for a plan. ${NAME} doesn't collect money itself yet: customers pay you directly, then you record it on their account.`}>
       {save.isError && <Alert severity="error" sx={{ mb: 1 }}>{errorText(save.error)}</Alert>}
       <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1.3fr) minmax(0, 1fr)' }, gap: 3, alignItems: 'start' }}>
         <Box>

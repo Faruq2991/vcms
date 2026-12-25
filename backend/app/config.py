@@ -13,7 +13,7 @@ class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
 
     # --- App ---
-    APP_NAME: str = "VCMS - Vehicle Clearing Management System"
+    APP_NAME: str = "D Odogwu"  # what users see; the frontend's copy is in src/components/Brand.tsx
     ENVIRONMENT: str = "production"
 
     # --- Database ---

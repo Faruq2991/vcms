@@ -1,4 +1,8 @@
-# VCMS — Vehicle Clearing Management System
+# D Odogwu
+
+Independent software. Not part of the Nigeria Customs Service or its B'Odogwu platform.
+
+The code, database and webhook headers keep the project's first name, VCMS.
 
 A cloud-first ERP for Nigerian port clearing agents. Tracks vehicle and container imports from arrival through customs clearance to final delivery.
 

@@ -1,5 +1,5 @@
 """
-Webhook model — allows external systems to subscribe to VCMS events.
+Webhook model — allows external systems to subscribe to events.
 """
 import enum
 from sqlalchemy import Boolean, Column, DateTime, Enum, ForeignKey, Integer, JSON, String

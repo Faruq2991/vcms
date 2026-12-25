@@ -1,6 +1,7 @@
 import { Box, Typography } from '@mui/material';
 import { useAuth } from '../../hooks/useAuth';
 import type { OrgStatus } from '../../types';
+import { NAME } from '../../components/Brand';
 import { Banner } from '../../components/platform/look';
 import { Panel, STATUS, StatusTag } from '../../components/platform/shared';
 
@@ -10,12 +11,12 @@ export default function GuidePage() {
   const { user } = useAuth();
   return (
     <Box>
-      <Banner title="How VCMS works" />
+      <Banner title={`How ${NAME} works`} />
       <Box sx={{ maxWidth: 860 }}>
 
       <Panel title="What it does">
         <Typography sx={{ maxWidth: '72ch' }}>
-          VCMS replaces the spreadsheets clearing agents use to bring vehicles and containers through Nigerian ports. An
+          {NAME} replaces the spreadsheets clearing agents use to bring vehicles and containers through Nigerian ports. An
           agent records each shipment, with every vehicle and container in it, follows it from PAAR or arrival to pickup, keeps its
           documents in one place, warns when it is stuck or its free days are running out, and tracks what the client owes and has
           paid.

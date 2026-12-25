@@ -297,7 +297,7 @@ def reset_owner_two_factor(org_id: int, request: Request, background: Background
     owner.token_version += 1
     _log(db, request, admin, org, "owner_two_factor_reset", {"owner": owner.email})
     db.commit()
-    background.add_task(send_email, owner.email, *notice_message(owner.full_name, "VCMS support turned off your two-factor login."))
+    background.add_task(send_email, owner.email, *notice_message(owner.full_name, f"{get_settings().APP_NAME} support turned off your two-factor login."))
     return get_organisation(org_id, db)
 
 
@@ -312,7 +312,7 @@ def send_test_email(admin: User = Depends(require_platform_admin)):
     if not get_settings().email_enabled:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Set SMTP_HOST in the .env file first")
     try:
-        send_now(admin.email, "VCMS test email", "Email from VCMS is working.\n")
+        send_now(admin.email, f"{get_settings().APP_NAME} test email", f"Email from {get_settings().APP_NAME} is working.\n")
     except Exception as exc:
         raise HTTPException(status_code=status.HTTP_502_BAD_GATEWAY, detail=f"The mail server refused it: {exc}")
     return {"sent_to": admin.email}

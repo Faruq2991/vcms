@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, Paper, TextField, Typography,
 } from '@mui/material';
+import { NAME } from '../components/Brand';
 import { api } from '../services/api';
 import type { Billing, Plan } from '../types';
 import { Panel, day, errorText, naira, plural, timeLeft } from '../components/platform/shared';
@@ -77,7 +78,7 @@ export default function BillingPage() {
       {data.support_contact && <Typography variant="body2" color="text.secondary" sx={{ mb: 2.5 }}>Questions about billing? Contact {data.support_contact}</Typography>}
 
       <Panel title="Your payments">
-        {data.payments.length === 0 && <Typography color="text.secondary">Payments you make for VCMS will be listed here.</Typography>}
+        {data.payments.length === 0 && <Typography color="text.secondary">Payments you make for {NAME} will be listed here.</Typography>}
         {data.payments.map((p) => (
           <Box key={p.id} sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, py: 1, borderTop: '1px solid', borderColor: 'divider' }}>
             <Box><Typography sx={{ fontWeight: 600 }}>{p.plan_name}, {plural(p.months, 'month')}</Typography>

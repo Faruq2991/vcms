@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link as RouterLink, Navigate, useLocation } from 'react-router-dom';
 import { Alert, Box, Button, Link, TextField } from '@mui/material';
 import { useAuth } from '../hooks/useAuth';
+import { NAME } from '../components/Brand';
 import AuthShell from '../components/AuthShell';
 import { errorText } from '../components/platform/shared';
 
@@ -38,7 +39,7 @@ export default function LoginPage() {
 
   if (challenge) {
     return (
-      <AuthShell title="Enter your code" intro={recovery ? 'Use one of the recovery codes you saved. Each one works once.' : 'Open your authenticator app and enter the 6-digit code for VCMS.'}
+      <AuthShell title="Enter your code" intro={recovery ? 'Use one of the recovery codes you saved. Each one works once.' : `Open your authenticator app and enter the 6-digit code for ${NAME}.`}
         footer={<>
           <Link component="button" type="button" onClick={() => { setRecovery(!recovery); setCode(''); setError(''); }}>{recovery ? 'Use my authenticator app' : "I don't have my phone"}</Link>
           <Box sx={{ mt: 1 }}><Link component="button" type="button" onClick={() => { setChallenge(''); setCode(''); setError(''); }}>Sign in as someone else</Link></Box>

@@ -13,6 +13,7 @@ from app.config import get_settings
 
 logger = logging.getLogger("uvicorn.error")
 settings = get_settings()
+NAME = settings.APP_NAME
 
 
 def send_now(to: str, subject: str, body: str) -> None:
@@ -47,7 +48,7 @@ def send_email(to: str, subject: str, body: str) -> None:
 
 
 def _sign(text: str) -> str:
-    return text.strip() + "\n\nVCMS, vehicle clearing management\n"
+    return f"{text.strip()}\n\n{NAME}, software for clearing agents. Not part of the Nigeria Customs Service or B'Odogwu.\n"
 
 
 def verify_message(name: str, link: str) -> tuple:
@@ -57,22 +58,22 @@ Hello {name},
 Confirm this is your email address by opening this link:
 {link}
 
-It works once and expires in 24 hours. If you didn't sign up for VCMS, ignore this email.""")
+It works once and expires in 24 hours. If you didn't sign up for {NAME}, ignore this email.""")
 
 
 def reset_message(name: str, link: str) -> tuple:
     return "Reset your password", _sign(f"""
 Hello {name},
 
-Someone asked to reset your VCMS password. To choose a new one, open this link:
+Someone asked to reset your {NAME} password. To choose a new one, open this link:
 {link}
 
 It works once and expires in 1 hour. If this wasn't you, ignore this email. Your password stays the same.""")
 
 
 def invite_message(organisation: str, link: str) -> tuple:
-    return "You have been invited to VCMS", _sign(f"""
-You have been invited to join {organisation} on VCMS.
+    return f"You have been invited to {NAME}", _sign(f"""
+You have been invited to join {organisation} on {NAME}.
 
 To set your password and join, open this link:
 {link}
