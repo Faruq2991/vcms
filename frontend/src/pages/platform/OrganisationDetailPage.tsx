@@ -9,7 +9,7 @@ import { api } from '../../services/api';
 import type { OrgDetail, PlanAdmin } from '../../types';
 import { Panel, STATUS, StatusTag, ago, day, errorText, naira, plural, timeLeft } from '../../components/platform/shared';
 
-type Action = 'payment' | 'trial' | 'plan' | 'seats' | 'suspend' | 'reactivate' | 'void';
+type Action = 'payment' | 'trial' | 'plan' | 'seats' | 'suspend' | 'reactivate' | 'void' | 'phone';
 type Call = { method: 'post' | 'patch'; path: string; body?: object; done: string };
 
 const METHODS: Record<string, string> = { bank_transfer: 'Bank transfer', cash: 'Cash', card: 'Card', other: 'Other' };
@@ -24,6 +24,7 @@ function historyText(action: string, c: OrgDetail['history'][number]['changes'])
     case 'trial_extended': return `Extended the trial by ${plural(Number(v.days), 'day')}, to ${day(String(v.to))}`;
     case 'payment_recorded': return `Recorded ${naira(Number(v.amount))} for ${v.plan}, paid up to ${day(String(v.to))}`;
     case 'payment_voided': return `Voided the ${naira(Number(v.amount))} payment for ${v.plan}`;
+    case 'owner_two_factor_reset': return 'Reset two-factor login for the owner';
     case 'request_dismissed': return `Dismissed the request for ${v.plan}`;
     default: return action;
   }
@@ -127,6 +128,11 @@ function ActionDialog({ action, org, plans, busy, error, onClose, onRun }: {
       title: `Reactivate ${org.name}?`, button: 'Reactivate',
       call: { method: 'patch', path: base, body: { is_active: true }, done: 'Organisation reactivated' },
       content: <Typography>Everyone in it can sign in again straight away.</Typography>,
+    },
+    phone: {
+      title: 'Reset the owner\'s two-factor login?', button: 'Reset', danger: true,
+      call: { method: 'post', path: `${base}/reset-owner-two-factor`, done: 'Two-factor login reset' },
+      content: <Typography>Only do this if you are sure you are talking to the real owner, for example by calling the number you know. They still need their password, are told by email, and set up a new phone at the next sign-in.</Typography>,
     },
     void: {
       title: 'Void the latest payment?', button: 'Void payment', danger: true,
@@ -241,6 +247,7 @@ export default function OrganisationDetailPage() {
             {org.status !== 'active' && <ActionRow title="Extend the trial" text="Give them more time to decide, for free."><Button variant="outlined" size="small" onClick={() => open('trial')}>Extend trial</Button></ActionRow>}
             <ActionRow title="Change the plan" text="Switch tier without adding time."><Button variant="outlined" size="small" onClick={() => open('plan')}>Change plan</Button></ActionRow>
             <ActionRow title="Extra seats" text="Allow more people than the plan includes."><Button variant="outlined" size="small" onClick={() => open('seats')}>Change seats</Button></ActionRow>
+            {org.members.some((m) => m.role === 'owner' && m.two_factor_enabled) && <ActionRow title="Owner lost their phone" text="Turns off their two-factor login so they can set it up again."><Button variant="outlined" size="small" onClick={() => open('phone')}>Reset two-factor</Button></ActionRow>}
             <ActionRow title={suspended ? 'Reactivate' : 'Suspend'} text={suspended ? 'Let everyone sign in again.' : STATUS.suspended.meaning}>
               {suspended ? <Button variant="outlined" size="small" onClick={() => open('reactivate')}>Reactivate</Button>
                 : <Button variant="outlined" size="small" color="error" onClick={() => open('suspend')}>Suspend</Button>}

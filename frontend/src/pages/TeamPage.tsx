@@ -9,6 +9,7 @@ import { isAxiosError } from 'axios';
 import { api } from '../services/api';
 import { useAuth, useReadOnly } from '../hooks/useAuth';
 import type { Invite, User } from '../types';
+import { errorText } from '../components/platform/shared';
 
 export default function TeamPage() {
   const qc = useQueryClient();
@@ -20,6 +21,8 @@ export default function TeamPage() {
   const [role, setRole] = useState<'manager' | 'staff'>('staff');
   const [err, setErr] = useState('');
   const [link, setLink] = useState('');
+  const [sent, setSent] = useState(false);
+  const [lostPhone, setLostPhone] = useState<User | null>(null);
 
   const members = useQuery<User[]>({ queryKey: ['members'], queryFn: () => api.get('/team/members').then((r) => r.data) });
   const invites = useQuery<Invite[]>({ queryKey: ['invites'], queryFn: () => api.get('/team/invites').then((r) => r.data) });
@@ -28,7 +31,8 @@ export default function TeamPage() {
     mutationFn: () => api.post('/team/invites', { email, role }).then((r) => r.data),
     onSuccess: (data) => {
       qc.invalidateQueries({ queryKey: ['invites'] });
-      setLink(`${window.location.origin}/accept-invite?token=${encodeURIComponent(data.token)}`);
+      if (data.token) setLink(`${window.location.origin}/accept-invite?token=${encodeURIComponent(data.token)}`);
+      else setSent(true);
       setErr('');
     },
     onError: (e) => {
@@ -41,12 +45,16 @@ export default function TeamPage() {
     mutationFn: ({ id, body }: { id: number; body: object }) => api.patch(`/team/members/${id}`, body),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['members'] }),
   });
+  const resetPhone = useMutation({
+    mutationFn: (id: number) => api.post(`/team/members/${id}/reset-two-factor`),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['members'] }); setLostPhone(null); },
+  });
   const revoke = useMutation({
     mutationFn: (id: number) => api.delete(`/team/invites/${id}`),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['invites'] }),
   });
 
-  const close = () => { setOpen(false); setEmail(''); setLink(''); setErr(''); setRole('staff'); };
+  const close = () => { setOpen(false); setEmail(''); setLink(''); setSent(false); setErr(''); setRole('staff'); };
 
   if (members.isLoading) return <Box display="flex" justifyContent="center" mt={8}><CircularProgress /></Box>;
   const seatsUsed = (members.data?.filter((m) => m.is_active).length ?? 0) + (invites.data?.length ?? 0);
@@ -67,12 +75,14 @@ export default function TeamPage() {
             <Box>
               <Typography fontWeight={600}>{m.full_name}</Typography>
               <Typography variant="body2" color="text.secondary">{m.email}</Typography>
+              <Typography variant="body2" color="text.secondary">Two-factor login {m.two_factor_enabled ? 'on' : 'off'}</Typography>
             </Box>
             <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
               {m.role === 'owner' ? (
                 <Chip label="owner" size="small" color="primary" />
               ) : (
                 <>
+                  {m.two_factor_enabled && <Button size="small" onClick={() => { resetPhone.reset(); setLostPhone(m); }}>Lost phone</Button>}
                   <Select size="small" value={m.role}
                     onChange={(e) => update.mutate({ id: m.id, body: { role: e.target.value } })}>
                     <MenuItem value="manager">Manager</MenuItem>
@@ -111,7 +121,9 @@ export default function TeamPage() {
         <DialogTitle>Invite person</DialogTitle>
         <DialogContent>
           {err && <Alert severity="error" sx={{ mb: 2 }}>{err}</Alert>}
-          {link ? (
+          {sent ? (
+            <Alert severity="success">Invitation sent to {email}. The link works once, for 7 days. If it doesn't arrive, revoke it and invite them again.</Alert>
+          ) : link ? (
             <>
               <Alert severity="success" sx={{ mb: 2 }}>
                 Send this link to {email}. It works once, for 7 days, and is shown only now.
@@ -131,8 +143,19 @@ export default function TeamPage() {
           )}
         </DialogContent>
         <DialogActions>
-          <Button onClick={close}>{link ? 'Done' : 'Cancel'}</Button>
-          {!link && <Button variant="contained" disabled={!email || invite.isPending} onClick={() => invite.mutate()}>Create invite</Button>}
+          <Button onClick={close}>{link || sent ? 'Done' : 'Cancel'}</Button>
+          {!link && !sent && <Button variant="contained" disabled={!email || invite.isPending} onClick={() => invite.mutate()}>Create invite</Button>}
+        </DialogActions>
+      </Dialog>
+      <Dialog open={!!lostPhone} onClose={() => setLostPhone(null)} maxWidth="xs">
+        <DialogTitle>Reset two-factor login for {lostPhone?.full_name}?</DialogTitle>
+        <DialogContent>
+          {resetPhone.isError && <Alert severity="error" sx={{ mb: 1 }}>{errorText(resetPhone.error)}</Alert>}
+          <Typography>Do this if they lost their phone and their recovery codes. They are signed out and can sign in with just their password until they set it up again.</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setLostPhone(null)}>Cancel</Button>
+          <Button variant="contained" color="error" disabled={resetPhone.isPending} onClick={() => resetPhone.mutate(lostPhone!.id)}>Reset</Button>
         </DialogActions>
       </Dialog>
     </Box>

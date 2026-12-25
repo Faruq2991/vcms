@@ -43,7 +43,7 @@ export default function OverviewPage() {
 
   const { counts } = data;
   const lapsed = counts.trial_ended + counts.overdue;
-  const calm = !data.requests.length && !lapsed && data.published_plans > 0 && data.payment_instructions_set;
+  const calm = !data.requests.length && !lapsed && data.published_plans > 0 && data.payment_instructions_set && data.email_enabled;
 
   return (
     <Box sx={{ maxWidth: 1120 }}>
@@ -66,6 +66,11 @@ export default function OverviewPage() {
             {r.note ? `${r.requested_by ?? 'They'} wrote: “${r.note}” ` : ''}Once their money arrives, record the payment on their account and the plan starts.
           </Task>
         ))}
+        {!data.email_enabled && (
+          <Task title="Turn on email" action={<Button size="small" variant="contained" component={RouterLink} to="/email">See how</Button>}>
+            Until you do, addresses aren't checked and nobody can reset a forgotten password. Do this before real customers join.
+          </Task>
+        )}
         {data.published_plans === 0 && (
           <Task title="Set your prices and publish your plans" action={<Button size="small" variant="contained" component={RouterLink} to="/plans">Set up plans</Button>}>
             Customers can't upgrade yet. Three starter plans are ready with example prices for you to change.

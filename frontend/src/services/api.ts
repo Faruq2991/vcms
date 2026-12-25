@@ -55,7 +55,7 @@ api.interceptors.response.use(
     const original = error.config as typeof error.config & { _retry?: boolean };
 
     // A 401 from these means "wrong credentials", not "session expired".
-    const isCredentialCall = /\/auth\/(login|signup|accept-invite)$/.test(original?.url ?? '');
+    const isCredentialCall = /\/auth\/(login|login\/two-factor|signup|accept-invite)$/.test(original?.url ?? '');
 
     if (error.response?.status !== 401 || original._retry || isCredentialCall) {
       return Promise.reject(error);

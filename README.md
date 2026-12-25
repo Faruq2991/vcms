@@ -144,6 +144,31 @@ Every account belongs to an **organisation**. Signing up as an individual create
 
 Account endpoints: `POST /api/auth/signup`, `POST /api/auth/accept-invite`, `/api/team/*` and `/api/billing/*` (owner), `/api/platform/*` (platform admin).
 
+## Email
+
+Used to confirm addresses, reset passwords, send invites and warn about security changes. Any SMTP provider works. Fill in `APP_URL` and the `SMTP_*` lines in `.env`, run `docker compose up -d`, then sign in as the platform manager and use **Email > Send a test email**.
+
+With `SMTP_HOST` empty the app still runs, but addresses aren't checked, nobody can reset a forgotten password, and invites are links the owner shares by hand.
+
+## Two-factor login
+
+Required for owners and the platform manager, optional for managers and staff. Set `REQUIRE_TWO_FACTOR=false` to make it optional for everyone.
+
+If someone loses their phone and recovery codes:
+
+| Who | Who can reset it |
+|---|---|
+| Manager or staff | Their owner, on the Team page |
+| Owner | The platform manager, on the organisation's page |
+| Platform manager | Whoever runs the server, with the command below |
+
+```bash
+docker compose exec backend python -m app.manage reset-two-factor EMAIL
+docker compose exec -it backend python -m app.manage set-password EMAIL
+```
+
+Changing `SECRET_KEY` signs everyone out and makes authenticator apps stop matching, so people would need a recovery code or a reset. Keep it safe and don't change it without a reason.
+
 ## Tests
 
 ```bash

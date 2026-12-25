@@ -88,6 +88,7 @@ export function errorText(err: unknown): string {
       const field = String(d[0].loc?.at(-1) ?? 'value').replace(/_/g, ' ');
       return `${field[0].toUpperCase()}${field.slice(1)}: ${msg[0].toLowerCase()}${msg.slice(1)}`;
     }
+    if (err.response?.status === 429) return 'Too many attempts. Wait a minute and try again.';
     if (!err.response) return 'Could not reach the server. Check your connection and try again.';
   }
   return 'That did not go through. Try again.';

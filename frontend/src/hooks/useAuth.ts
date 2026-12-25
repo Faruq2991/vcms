@@ -12,7 +12,10 @@ export interface SignupData {
 export interface AuthContextValue {
   user: User | null;
   isLoading: boolean;
-  login: (email: string, password: string) => Promise<void>;
+  /** Signs in, or returns a challenge when a two-factor code is needed. */
+  login: (email: string, password: string) => Promise<string | null>;
+  answerTwoFactor: (challenge: string, code: string) => Promise<void>;
+  refreshUser: () => Promise<void>;
   signup: (data: SignupData) => Promise<void>;
   acceptInvite: (token: string, full_name: string, password: string) => Promise<void>;
   logout: () => void;

@@ -17,6 +17,10 @@ import ShipmentFormPage from './pages/ShipmentFormPage';
 import TeamPage from './pages/TeamPage';
 import SignupPage from './pages/SignupPage';
 import AcceptInvitePage from './pages/AcceptInvitePage';
+import { ForgotPasswordPage, ResetPasswordPage, VerifyEmailPage } from './pages/PasswordResetPages';
+import AccountPage from './pages/AccountPage';
+import EmailPage from './pages/platform/EmailPage';
+import AccountGate from './components/AccountGate';
 import BillingPage from './pages/BillingPage';
 import OverviewPage from './pages/platform/OverviewPage';
 import OrganisationsPage from './pages/platform/OrganisationsPage';
@@ -49,7 +53,7 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   }
 
   if (!user) return <Navigate to="/login" replace />;
-  return <>{children}</>;
+  return <AccountGate>{children}</AccountGate>;
 }
 
 function Home() {
@@ -74,6 +78,9 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               <Route path="/login" element={<LoginPage />} />
               <Route path="/signup" element={<SignupPage />} />
               <Route path="/accept-invite" element={<AcceptInvitePage />} />
+              <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+              <Route path="/reset-password" element={<ResetPasswordPage />} />
+              <Route path="/verify-email" element={<VerifyEmailPage />} />
               <Route
                 element={
                   <ProtectedRoute>
@@ -82,6 +89,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
                 }
               >
                 <Route index element={<Home />} />
+                <Route path="account" element={<AccountPage />} />
                 <Route element={<Only roles={['owner', 'manager', 'staff']} />}>
                   <Route path="shipments" element={<ShipmentsPage />} />
                   <Route path="shipments/new" element={<ShipmentFormPage />} />
@@ -96,6 +104,7 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
                   <Route path="organisations" element={<OrganisationsPage />} />
                   <Route path="organisations/:id" element={<OrganisationDetailPage />} />
                   <Route path="plans" element={<PlansPage />} />
+                  <Route path="email" element={<EmailPage />} />
                   <Route path="guide" element={<GuidePage />} />
                 </Route>
                 <Route path="*" element={<Navigate to="/" replace />} />

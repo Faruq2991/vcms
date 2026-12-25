@@ -1,5 +1,6 @@
 """
-Auth: signup (individual or company), login, refresh, invite acceptance, me, change password.
+Auth: signup, login (with two-factor), refresh, invites, email confirmation,
+password reset and change, and two-factor setup.
 
 Every signup creates an Organisation and makes the new user its OWNER.
 An individual is simply an organisation with one seat.
@@ -7,23 +8,30 @@ An individual is simply an organisation with one seat.
 import hashlib
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.core.limiter import limiter
+from app.config import get_settings
 from app.core.security import (
-    DUMMY_HASH, create_access_token, create_refresh_token, get_client_ip,
-    get_current_user, hash_password, load_user_from_token, verify_password,
+    DUMMY_HASH, create_token, get_client_ip, get_current_user, hash_password, load_user_from_token, verify_password,
 )
 from app.database import get_db
 from app.models.organisation import Invite, Organisation, as_utc
 from app.models.user import User, UserRole
-from app.schemas.user import AcceptInviteIn, LoginIn, PasswordChange, SignupIn, TokenOut, UserOut
+from app.schemas.user import (
+    AcceptInviteIn, ChangeEmailIn, CodeIn, EmailIn, LinkIn, LoginIn, LoginOut, PasswordAndCode, PasswordChange,
+    PasswordIn, PasswordReset, RecoveryCodesOut, SignupIn, TokenOut, TwoFactorLogin, TwoFactorSetupOut, UserOut,
+)
+from app.services import two_factor
 from app.services.audit_service import log_action
+from app.services.email_service import notice_message, reset_message, send_email, verify_message
+from app.services.email_tokens import create_token as create_link, redeem_token
 from app.services.team import seats_used
 
 router = APIRouter(prefix="/auth", tags=["auth"])
+settings = get_settings()
 
 TRIAL_DAYS = 30
 INDIVIDUAL_SEATS = 1
@@ -34,14 +42,46 @@ def _tokens(db: Session, user: User) -> TokenOut:
     user.last_active_at = datetime.now(timezone.utc)
     db.commit()
     return TokenOut(
-        access_token=create_access_token(user.id, user.role.value),
-        refresh_token=create_refresh_token(user.id),
+        access_token=create_token(user, "access"),
+        refresh_token=create_token(user, "refresh"),
     )
+
+
+def _bad_request(detail: str) -> HTTPException:
+    return HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=detail)
+
+
+def _send_verification(db: Session, user: User, background: BackgroundTasks) -> bool:
+    link = create_link(db, user, "verify")
+    db.commit()
+    if link:
+        background.add_task(send_email, user.email, *verify_message(user.full_name, f"{settings.APP_URL}/verify-email?token={link}"))
+    return bool(link)
+
+
+def _notify(background: BackgroundTasks, user: User, what: str) -> None:
+    background.add_task(send_email, user.email, *notice_message(user.full_name, what))
+
+
+def _lock_user(db: Session, user_id: int) -> User:
+    """Reload the user and hold the row, so parallel guesses are counted one after another."""
+    return db.query(User).filter(User.id == user_id).populate_existing().with_for_update().one()
+
+
+def _require_code(db: Session, user: User, code: str, failure_status: int, allow_recovery: bool = True) -> User:
+    user = _lock_user(db, user.id)
+    if two_factor.is_locked(user):
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many wrong codes. Wait 15 minutes and try again.")
+    ok = two_factor.check_code(user, code, allow_recovery)
+    if not ok:
+        db.commit()  # keep the failure count
+        raise HTTPException(status_code=failure_status, detail="That code isn't right. Check your authenticator app and try again.")
+    return user
 
 
 @router.post("/signup", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
 @limiter.limit("10/hour")
-def signup(request: Request, payload: SignupIn, db: Session = Depends(get_db)):
+def signup(request: Request, payload: SignupIn, background: BackgroundTasks, db: Session = Depends(get_db)):
     email = payload.email.lower()
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists")
@@ -67,10 +107,11 @@ def signup(request: Request, payload: SignupIn, db: Session = Depends(get_db)):
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists")
     log_action(db, "auth.signup", "organisation", entity_id=org.id, user=user, ip_address=get_client_ip(request))
     db.commit()
+    _send_verification(db, user, background)
     return _tokens(db, user)
 
 
-@router.post("/login", response_model=TokenOut)
+@router.post("/login", response_model=LoginOut)
 @limiter.limit("20/minute")
 def login(request: Request, payload: LoginIn, db: Session = Depends(get_db)):
     user = db.query(User).filter(User.email == payload.email.lower()).first()
@@ -83,9 +124,28 @@ def login(request: Request, payload: LoginIn, db: Session = Depends(get_db)):
     if not user.is_active or (user.organisation is not None and not user.organisation.is_active):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled")
 
+    if user.two_factor_enabled:
+        return LoginOut(two_factor_challenge=create_token(user, "two_factor"))
+    return _signed_in(db, user, request)
+
+
+def _signed_in(db: Session, user: User, request: Request) -> LoginOut:
     log_action(db, "auth.login", "user", entity_id=user.id, user=user, ip_address=get_client_ip(request))
     db.commit()
-    return _tokens(db, user)
+    return LoginOut(**_tokens(db, user).model_dump())
+
+
+@router.post("/login/two-factor", response_model=LoginOut)
+@limiter.limit("20/minute")
+def login_two_factor(request: Request, payload: TwoFactorLogin, db: Session = Depends(get_db)):
+    user = load_user_from_token(payload.challenge, "two_factor", db)
+    if not user.two_factor_enabled:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sign in again")
+    codes_before = len(user.recovery_codes or [])
+    user = _require_code(db, user, payload.code, status.HTTP_401_UNAUTHORIZED)
+    if len(user.recovery_codes or []) < codes_before:
+        log_action(db, "auth.recovery_code_used", "user", entity_id=user.id, user=user, ip_address=get_client_ip(request))
+    return _signed_in(db, user, request)
 
 
 @router.post("/refresh", response_model=TokenOut)
@@ -100,7 +160,7 @@ def refresh(request: Request, db: Session = Depends(get_db)):
 
 @router.post("/accept-invite", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
 @limiter.limit("10/hour")
-def accept_invite(request: Request, payload: AcceptInviteIn, db: Session = Depends(get_db)):
+def accept_invite(request: Request, payload: AcceptInviteIn, background: BackgroundTasks, db: Session = Depends(get_db)):
     token_hash = hashlib.sha256(payload.token.encode()).hexdigest()
     invite = db.query(Invite).filter(Invite.token_hash == token_hash).first()
     generic = HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invite is invalid or has expired")
@@ -119,6 +179,8 @@ def accept_invite(request: Request, payload: AcceptInviteIn, db: Session = Depen
     user = User(
         organisation_id=org.id, email=invite.email, full_name=payload.full_name.strip(),
         hashed_password=hash_password(payload.password), role=invite.role,
+        # The link was only ever sent to this address, so opening it proves the address is theirs.
+        email_verified_at=datetime.now(timezone.utc) if invite.sent_by_email else None,
     )
     db.add(user)
     invite.accepted_at = datetime.now(timezone.utc)
@@ -129,6 +191,8 @@ def accept_invite(request: Request, payload: AcceptInviteIn, db: Session = Depen
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists")
     log_action(db, "auth.invite_accepted", "user", entity_id=user.id, user=user, ip_address=get_client_ip(request))
     db.commit()
+    if user.must_verify_email:
+        _send_verification(db, user, background)
     return _tokens(db, user)
 
 
@@ -137,17 +201,164 @@ def get_me(current_user: User = Depends(get_current_user)):
     return current_user
 
 
-@router.post("/change-password", status_code=status.HTTP_204_NO_CONTENT)
+@router.post("/change-password", response_model=TokenOut)
 @limiter.limit("10/hour")
 def change_password(
-    request: Request,
-    payload: PasswordChange,
-    current_user: User = Depends(get_current_user),
-    db: Session = Depends(get_db),
+    request: Request, payload: PasswordChange, background: BackgroundTasks,
+    user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
-    if not verify_password(payload.current_password, current_user.hashed_password):
-        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Current password is incorrect")
-    current_user.hashed_password = hash_password(payload.new_password)
-    log_action(db, "auth.password_changed", "user", entity_id=current_user.id,
-               user=current_user, ip_address=get_client_ip(request))
+    """Signs out every other device. The caller gets fresh tokens and stays signed in."""
+    if not verify_password(payload.current_password, user.hashed_password):
+        raise _bad_request("Current password is incorrect")
+    user.hashed_password = hash_password(payload.new_password)
+    user.token_version += 1
+    log_action(db, "auth.password_changed", "user", entity_id=user.id, user=user, ip_address=get_client_ip(request))
     db.commit()
+    _notify(background, user, "Your password was changed.")
+    return _tokens(db, user)
+
+
+# --- Email confirmation ---
+
+@router.post("/verify-email", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit("20/hour")
+def verify_email(request: Request, payload: LinkIn, db: Session = Depends(get_db)):
+    user = redeem_token(db, payload.token, "verify")
+    if user is None:
+        raise _bad_request("This link has expired or was already used. Sign in to get a new one.")
+    if not user.email_verified:
+        user.email_verified_at = datetime.now(timezone.utc)
+        log_action(db, "auth.email_verified", "user", entity_id=user.id, user=user, ip_address=get_client_ip(request))
+    db.commit()
+
+
+@router.post("/resend-verification", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit("10/hour")
+def resend_verification(request: Request, background: BackgroundTasks,
+                        user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if user.email_verified:
+        return
+    if not settings.email_enabled:
+        raise _bad_request("Email isn't set up on this server yet")
+    if not _send_verification(db, user, background):
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Too many emails sent. Wait an hour and try again.")
+
+
+@router.post("/change-email", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit("10/hour")
+def change_unverified_email(request: Request, payload: ChangeEmailIn, background: BackgroundTasks,
+                            user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Fix a mistyped address. Only possible before it is confirmed."""
+    if user.email_verified:
+        raise _bad_request("This email is already confirmed")
+    if not verify_password(payload.password, user.hashed_password):
+        raise _bad_request("Password is incorrect")
+    email = payload.email.lower()
+    if email != user.email and db.query(User).filter(User.email == email).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists")
+    log_action(db, "auth.email_changed", "user", entity_id=user.id, user=user,
+               ip_address=get_client_ip(request), changes={"email": {"from": user.email, "to": email}})
+    user.email = email
+    if not _send_verification(db, user, background):  # also saves the new address
+        raise HTTPException(status_code=status.HTTP_429_TOO_MANY_REQUESTS, detail="Address saved, but too many emails were sent. Wait an hour, then ask for a new link.")
+
+
+# --- Forgotten password ---
+
+def _send_reset(email: str) -> None:
+    from app.database import SessionLocal
+    with SessionLocal() as db:
+        user = db.query(User).filter(User.email == email, User.is_active.is_(True)).first()
+        link = create_link(db, user, "reset") if user else None
+        db.commit()
+        if link:
+            send_email(user.email, *reset_message(user.full_name, f"{settings.APP_URL}/reset-password?token={link}"))
+
+
+@router.post("/forgot-password", status_code=status.HTTP_202_ACCEPTED)
+@limiter.limit("10/hour")
+def forgot_password(request: Request, payload: EmailIn, background: BackgroundTasks):
+    """The answer and its timing are the same whether or not the account exists."""
+    if not settings.email_enabled and settings.ENVIRONMENT != "development":
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Password reset by email isn't set up on this server yet. Contact support.")
+    background.add_task(_send_reset, payload.email.lower())
+    return {"detail": "If that email has an account, a reset link is on its way."}
+
+
+@router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit("20/hour")
+def reset_password(request: Request, payload: PasswordReset, background: BackgroundTasks, db: Session = Depends(get_db)):
+    """Signs out every device. Two-factor stays on, so the link alone isn't enough to get in."""
+    user = redeem_token(db, payload.token, "reset")
+    if user is None:
+        raise _bad_request("This link has expired or was already used. Ask for a new one.")
+    user.hashed_password = hash_password(payload.password)
+    user.token_version += 1
+    user.email_verified_at = user.email_verified_at or datetime.now(timezone.utc)  # they opened mail sent to it
+    log_action(db, "auth.password_reset", "user", entity_id=user.id, user=user, ip_address=get_client_ip(request))
+    db.commit()
+    _notify(background, user, "Your password was reset using a link sent to this address.")
+
+
+# --- Two-factor ---
+
+@router.post("/two-factor/setup", response_model=TwoFactorSetupOut)
+@limiter.limit("20/hour")
+def two_factor_setup(request: Request, payload: PasswordIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if user.must_verify_email:
+        raise _bad_request("Confirm your email address first")
+    if user.two_factor_enabled:
+        raise _bad_request("Two-factor login is already on")
+    if not verify_password(payload.password, user.hashed_password):
+        raise _bad_request("Password is incorrect")
+    secret, uri = two_factor.start_setup(user)
+    db.commit()
+    return TwoFactorSetupOut(secret=secret, uri=uri)
+
+
+@router.post("/two-factor/enable", response_model=RecoveryCodesOut)
+@limiter.limit("20/minute")
+def two_factor_enable(request: Request, payload: CodeIn, background: BackgroundTasks,
+                      user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if user.two_factor_enabled or not user.totp_secret:
+        raise _bad_request("Start the setup again")
+    user = _require_code(db, user, payload.code, status.HTTP_400_BAD_REQUEST, allow_recovery=False)
+    user.totp_enabled_at = datetime.now(timezone.utc)
+    codes = two_factor.new_recovery_codes(user)
+    user.token_version += 1  # devices signed in with only a password must sign in again
+    log_action(db, "auth.two_factor_on", "user", entity_id=user.id, user=user, ip_address=get_client_ip(request))
+    db.commit()
+    _notify(background, user, "Two-factor login was turned on.")
+    tokens = _tokens(db, user)
+    return RecoveryCodesOut(recovery_codes=codes, access_token=tokens.access_token, refresh_token=tokens.refresh_token)
+
+
+@router.post("/two-factor/disable", status_code=status.HTTP_204_NO_CONTENT)
+@limiter.limit("20/hour")
+def two_factor_disable(request: Request, payload: PasswordAndCode, background: BackgroundTasks,
+                       user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if not user.two_factor_enabled:
+        raise _bad_request("Two-factor login is already off")
+    if not verify_password(payload.password, user.hashed_password):
+        raise _bad_request("Password is incorrect")
+    user = _require_code(db, user, payload.code, status.HTTP_400_BAD_REQUEST)
+    two_factor.turn_off(user)
+    log_action(db, "auth.two_factor_off", "user", entity_id=user.id, user=user, ip_address=get_client_ip(request))
+    db.commit()
+    _notify(background, user, "Two-factor login was turned off.")
+
+
+@router.post("/two-factor/recovery-codes", response_model=RecoveryCodesOut)
+@limiter.limit("20/hour")
+def renew_recovery_codes(request: Request, payload: PasswordAndCode,
+                         user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    if not user.two_factor_enabled:
+        raise _bad_request("Turn on two-factor login first")
+    if not verify_password(payload.password, user.hashed_password):
+        raise _bad_request("Password is incorrect")
+    user = _require_code(db, user, payload.code, status.HTTP_400_BAD_REQUEST)
+    codes = two_factor.new_recovery_codes(user)
+    log_action(db, "auth.recovery_codes_renewed", "user", entity_id=user.id, user=user, ip_address=get_client_ip(request))
+    db.commit()
+    return RecoveryCodesOut(recovery_codes=codes)

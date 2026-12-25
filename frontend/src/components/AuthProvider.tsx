@@ -1,4 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { api, tokenStorage } from '../services/api';
 import type { TokenResponse, User } from '../types';
 import { AuthContext, type SignupData } from '../hooks/useAuth';
@@ -6,6 +7,7 @@ import { AuthContext, type SignupData } from '../hooks/useAuth';
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const queryClient = useQueryClient();
 
   useEffect(() => {
     if (!tokenStorage.getAccess()) {
@@ -39,9 +41,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const login = useCallback(async (email: string, password: string) => {
-    const { data } = await api.post<TokenResponse>('/auth/login', { email, password });
+    const { data } = await api.post('/auth/login', { email, password });
+    if (data.two_factor_challenge) return data.two_factor_challenge as string;
+    await finish(data);
+    return null;
+  }, [finish]);
+
+  const answerTwoFactor = useCallback(async (challenge: string, code: string) => {
+    const { data } = await api.post<TokenResponse>('/auth/login/two-factor', { challenge, code });
     await finish(data);
   }, [finish]);
+
+  const refreshUser = useCallback(async () => {
+    setUser((await api.get<User>('/auth/me')).data);
+  }, []);
 
   const signup = useCallback(async (payload: SignupData) => {
     const { data } = await api.post<TokenResponse>('/auth/signup', payload);
@@ -54,12 +67,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [finish]);
 
   const logout = useCallback(() => {
+    queryClient.clear(); // the next person on this browser must not see cached records
     tokenStorage.clear();
     setUser(null);
-  }, []);
+  }, [queryClient]);
 
   return (
-    <AuthContext.Provider value={{ user, isLoading, login, signup, acceptInvite, logout }}>
+    <AuthContext.Provider value={{ user, isLoading, login, answerTwoFactor, refreshUser, signup, acceptInvite, logout }}>
       {children}
     </AuthContext.Provider>
   );

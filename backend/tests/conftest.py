@@ -8,6 +8,8 @@ os.environ.update({
     "ADMIN_EMAIL": "root@platform.example.com",
     "ADMIN_PASSWORD": "platform-admin-password-1",
     "ENVIRONMENT": "development",
+    "SMTP_HOST": "",
+    "REQUIRE_TWO_FACTOR": "false",  # switched on in test_account_security
     "UPLOAD_DIR": tempfile.mkdtemp(),
 })
 
