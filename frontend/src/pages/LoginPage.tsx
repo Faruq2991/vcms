@@ -1,10 +1,11 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import {
   Alert,
   Box,
   Button,
   CircularProgress,
+  Link,
   Paper,
   TextField,
   Typography,
@@ -89,6 +90,9 @@ export default function LoginPage() {
             {loading ? <CircularProgress size={24} color="inherit" /> : 'Sign In'}
           </Button>
         </Box>
+        <Typography variant="body2" mt={3} textAlign="center">
+          New here? <Link component={RouterLink} to="/signup">Create an account</Link>
+        </Typography>
       </Paper>
     </Box>
   );

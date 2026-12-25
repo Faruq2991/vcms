@@ -11,3 +11,7 @@ dist/
 uploads/
 *.log
 .DS_Store
+
+.pytest_cache/
+*.tsbuildinfo
+nginx/certs/

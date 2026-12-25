@@ -1,135 +1,112 @@
 """
-Vehicles router — full CRUD plus status transitions.
-All state changes are recorded in the audit log.
+Vehicles — all queries are scoped to the caller's organisation.
+Staff+ create/update; managers+ delete.
 """
 from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from app.core.security import get_client_ip, get_current_user, require_staff_or_admin
+from app.core.security import current_member, get_client_ip, require_manager
+from app.core.tenancy import get_owned
 from app.database import get_db
 from app.models.financials import Financials
-from app.models.vehicle import Vehicle, VehicleStatus
 from app.models.user import User
+from app.models.vehicle import Vehicle, VehicleStatus
+from app.models.webhook import WebhookEvent
 from app.schemas.vehicle import VehicleCreate, VehicleListOut, VehicleOut, VehicleUpdate
 from app.services.audit_service import log_action
 from app.services.webhook_service import dispatch_event
-from app.models.webhook import WebhookEvent
 
 router = APIRouter(prefix="/vehicles", tags=["vehicles"])
 
 
+def _escape_like(term: str) -> str:
+    return term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 @router.get("", response_model=List[VehicleListOut])
 def list_vehicles(
-    status: Optional[VehicleStatus] = Query(None),
-    search: Optional[str] = Query(None, description="Search by VIN, client name, or BL number"),
+    status_filter: Optional[VehicleStatus] = Query(None, alias="status"),
+    search: Optional[str] = Query(None, max_length=100, description="VIN, client name or BL number"),
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
+    user: User = Depends(current_member),
 ):
-    q = db.query(Vehicle)
-    if status:
-        q = q.filter(Vehicle.status == status)
+    q = db.query(Vehicle).filter(Vehicle.organisation_id == user.organisation_id)
+    if status_filter:
+        q = q.filter(Vehicle.status == status_filter)
     if search:
-        term = f"%{search}%"
+        term = f"%{_escape_like(search)}%"
         q = q.filter(
-            Vehicle.vin.ilike(term)
-            | Vehicle.client_name.ilike(term)
-            | Vehicle.bl_number.ilike(term)
+            Vehicle.vin.ilike(term, escape="\\")
+            | Vehicle.client_name.ilike(term, escape="\\")
+            | Vehicle.bl_number.ilike(term, escape="\\")
         )
     return q.order_by(Vehicle.created_at.desc()).offset(skip).limit(limit).all()
 
 
 @router.post("", response_model=VehicleOut, status_code=status.HTTP_201_CREATED)
 def create_vehicle(
-    payload: VehicleCreate,
-    request: Request,
-    background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_staff_or_admin),
+    payload: VehicleCreate, request: Request, background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db), user: User = Depends(current_member),
 ):
-    existing = db.query(Vehicle).filter(Vehicle.vin == payload.vin).first()
-    if existing:
+    org_id = user.organisation_id
+    if db.query(Vehicle).filter(Vehicle.organisation_id == org_id, Vehicle.vin == payload.vin).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="VIN already registered")
 
-    vehicle = Vehicle(**payload.model_dump())
+    vehicle = Vehicle(organisation_id=org_id, **payload.model_dump())
     db.add(vehicle)
-    db.flush()  # get vehicle.id before creating financials
-
-    # Auto-create empty financials record
-    financials = Financials(vehicle_id=vehicle.id)
-    db.add(financials)
-
-    log_action(
-        db, "vehicle.created", "vehicle",
-        entity_id=vehicle.id, vehicle_id=vehicle.id,
-        user=current_user, ip_address=get_client_ip(request),
-    )
+    try:
+        db.flush()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="VIN already registered")
+    db.add(Financials(organisation_id=org_id, vehicle_id=vehicle.id))
+    log_action(db, "vehicle.created", "vehicle", entity_id=vehicle.id, vehicle_id=vehicle.id,
+               user=user, ip_address=get_client_ip(request))
     db.commit()
     db.refresh(vehicle)
 
-    background_tasks.add_task(
-        dispatch_event, db, WebhookEvent.VEHICLE_CREATED,
-        {"vehicle_id": vehicle.id, "vin": vehicle.vin, "client_name": vehicle.client_name}
-    )
-
+    background_tasks.add_task(dispatch_event, org_id, WebhookEvent.VEHICLE_CREATED,
+                              {"vehicle_id": vehicle.id, "vin": vehicle.vin, "client_name": vehicle.client_name})
     return vehicle
 
 
 @router.get("/{vehicle_id}", response_model=VehicleOut)
-def get_vehicle(
-    vehicle_id: int,
-    db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
-):
-    vehicle = db.get(Vehicle, vehicle_id)
-    if not vehicle:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vehicle not found")
-    return vehicle
+def get_vehicle(vehicle_id: int, db: Session = Depends(get_db), user: User = Depends(current_member)):
+    return get_owned(db, Vehicle, vehicle_id, user, "Vehicle")
 
 
 @router.patch("/{vehicle_id}", response_model=VehicleOut)
 def update_vehicle(
-    vehicle_id: int,
-    payload: VehicleUpdate,
-    request: Request,
-    background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_staff_or_admin),
+    vehicle_id: int, payload: VehicleUpdate, request: Request, background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db), user: User = Depends(current_member),
 ):
-    vehicle = db.get(Vehicle, vehicle_id)
-    if not vehicle:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vehicle not found")
+    vehicle = get_owned(db, Vehicle, vehicle_id, user, "Vehicle")
 
     changes = {}
     for field, value in payload.model_dump(exclude_unset=True).items():
-        old_value = getattr(vehicle, field)
-        if old_value != value:
-            changes[field] = {"from": str(old_value) if old_value else None, "to": str(value) if value else None}
+        old = getattr(vehicle, field)
+        if old != value:
+            changes[field] = {
+                "from": old.value if hasattr(old, "value") else (str(old) if old is not None else None),
+                "to": value.value if hasattr(value, "value") else (str(value) if value is not None else None),
+            }
             setattr(vehicle, field, value)
 
     if changes:
-        log_action(
-            db, "vehicle.updated", "vehicle",
-            entity_id=vehicle.id, vehicle_id=vehicle.id,
-            user=current_user, changes=changes, ip_address=get_client_ip(request),
-        )
-
+        log_action(db, "vehicle.updated", "vehicle", entity_id=vehicle.id, vehicle_id=vehicle.id,
+                   user=user, changes=changes, ip_address=get_client_ip(request))
         if "status" in changes:
-            background_tasks.add_task(
-                dispatch_event, db, WebhookEvent.VEHICLE_STATUS_CHANGED,
-                {"vehicle_id": vehicle.id, "vin": vehicle.vin,
-                 "old_status": changes["status"]["from"],
-                 "new_status": changes["status"]["to"]}
-            )
-            if payload.status == VehicleStatus.DELIVERED:
-                background_tasks.add_task(
-                    dispatch_event, db, WebhookEvent.VEHICLE_DELIVERED,
-                    {"vehicle_id": vehicle.id, "vin": vehicle.vin, "client_name": vehicle.client_name}
-                )
-
+            base = {"vehicle_id": vehicle.id, "vin": vehicle.vin}
+            background_tasks.add_task(dispatch_event, user.organisation_id, WebhookEvent.VEHICLE_STATUS_CHANGED,
+                                      {**base, "old_status": changes["status"]["from"], "new_status": changes["status"]["to"]})
+            if vehicle.status == VehicleStatus.DELIVERED:
+                background_tasks.add_task(dispatch_event, user.organisation_id, WebhookEvent.VEHICLE_DELIVERED,
+                                          {**base, "client_name": vehicle.client_name})
     db.commit()
     db.refresh(vehicle)
     return vehicle
@@ -137,24 +114,11 @@ def update_vehicle(
 
 @router.delete("/{vehicle_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_vehicle(
-    vehicle_id: int,
-    request: Request,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_staff_or_admin),
+    vehicle_id: int, request: Request,
+    db: Session = Depends(get_db), user: User = Depends(require_manager),
 ):
-    from app.models.user import UserRole
-    if current_user.role != UserRole.ADMIN:
-        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Only admins can delete vehicles")
-
-    vehicle = db.get(Vehicle, vehicle_id)
-    if not vehicle:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vehicle not found")
-
-    log_action(
-        db, "vehicle.deleted", "vehicle",
-        entity_id=vehicle.id, vehicle_id=vehicle.id,
-        user=current_user, ip_address=get_client_ip(request),
-        changes={"vin": vehicle.vin}
-    )
+    vehicle = get_owned(db, Vehicle, vehicle_id, user, "Vehicle")
+    log_action(db, "vehicle.deleted", "vehicle", entity_id=vehicle.id, user=user,
+               ip_address=get_client_ip(request), changes={"vin": vehicle.vin})
     db.delete(vehicle)
     db.commit()

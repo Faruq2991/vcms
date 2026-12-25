@@ -118,10 +118,22 @@ expected = "sha256=" + hmac.new(secret.encode(), body, hashlib.sha256).hexdigest
 assert hmac.compare_digest(expected, request.headers["X-VCMS-Signature"])
 ```
 
-## Roles
+## Accounts, organisations and roles
 
-| Role | Capabilities |
-|------|-------------|
-| ADMIN | Full access — manage users, delete records, configure webhooks |
-| STAFF | Create/update vehicles, upload documents, record payments |
-| GUEST | Read-only |
+Every account belongs to an **organisation**. Signing up as an individual creates an organisation with one seat; signing up as a company creates one with five (trial). Seat limits and billing attach to the organisation.
+
+| Role | Can do |
+|------|--------|
+| OWNER | Everything in their organisation, including team, invites and webhooks |
+| MANAGER | Vehicles, documents, costs, payments, deletes |
+| STAFF | Add/update vehicles, upload documents, view everything else |
+| PLATFORM_ADMIN | Service operator (seeded from `.env`). Suspends/limits organisations. Belongs to no organisation and **cannot read any customer's vehicles, documents or payments** |
+
+New endpoints: `POST /api/auth/signup`, `POST /api/auth/accept-invite`, `/api/team/*` (owner), `/api/platform/*` (platform admin).
+
+## Tests
+
+```bash
+cd backend && pip install -r requirements.txt && python -m pytest -q
+```
+The suite includes cross-organisation attack tests (one organisation trying to read, change or delete another's records).

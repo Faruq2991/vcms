@@ -54,7 +54,10 @@ api.interceptors.response.use(
   async (error: AxiosError) => {
     const original = error.config as typeof error.config & { _retry?: boolean };
 
-    if (error.response?.status !== 401 || original._retry) {
+    // A 401 from these means "wrong credentials", not "session expired".
+    const isCredentialCall = /\/auth\/(login|signup|accept-invite)$/.test(original?.url ?? '');
+
+    if (error.response?.status !== 401 || original._retry || isCredentialCall) {
       return Promise.reject(error);
     }
 

@@ -1,11 +1,12 @@
 """
-File storage service — abstracts local disk and S3-compatible storage.
-In production, set S3_BUCKET in .env to switch from local to S3.
+File storage — local disk, or any S3-compatible bucket when S3_BUCKET is set.
+
+Upload checks: declared type allow-list, size limit, the file's real leading
+bytes must match its type, and the stored name is a random UUID (the original
+name is only kept as metadata, so it can never touch the filesystem).
 """
-import os
 import uuid
 from pathlib import Path
-from typing import Optional
 
 from fastapi import HTTPException, UploadFile, status
 
@@ -13,60 +14,46 @@ from app.config import get_settings
 
 settings = get_settings()
 
-ALLOWED_MIME_TYPES = {
-    "application/pdf",
-    "image/jpeg",
-    "image/png",
-    "image/webp",
-    "application/msword",
-    "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+# mime type -> (allowed extension(s), accepted leading bytes)
+_SIGNATURES = {
+    "application/pdf": ((".pdf",), (b"%PDF-",)),
+    "image/jpeg": ((".jpg", ".jpeg"), (b"\xff\xd8\xff",)),
+    "image/png": ((".png",), (b"\x89PNG\r\n\x1a\n",)),
+    "image/webp": ((".webp",), (b"RIFF",)),
+    "application/msword": ((".doc",), (b"\xd0\xcf\x11\xe0",)),
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": ((".docx",), (b"PK\x03\x04",)),
 }
 
 
-def _safe_filename(original: str) -> str:
-    """Generate a UUID-based filename to prevent path traversal attacks."""
-    ext = Path(original).suffix.lower()
-    # Only allow safe extensions
-    allowed_exts = {".pdf", ".jpg", ".jpeg", ".png", ".webp", ".doc", ".docx"}
-    if ext not in allowed_exts:
-        ext = ""
-    return f"{uuid.uuid4().hex}{ext}"
+def _bad(detail: str, code: int = status.HTTP_400_BAD_REQUEST) -> HTTPException:
+    return HTTPException(status_code=code, detail=detail)
 
 
 async def save_upload(file: UploadFile, subfolder: str = "") -> dict:
-    """
-    Save an uploaded file and return metadata.
-    Validates size and MIME type before saving.
-    """
-    # Validate MIME type
-    if file.content_type not in ALLOWED_MIME_TYPES:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"File type '{file.content_type}' is not allowed",
-        )
+    sig = _SIGNATURES.get(file.content_type or "")
+    if sig is None:
+        raise _bad(f"File type '{file.content_type}' is not allowed")
+    exts, magics = sig
 
-    # Read content
-    content = await file.read()
-
-    # Validate size
     max_bytes = settings.MAX_UPLOAD_SIZE_MB * 1024 * 1024
+    content = await file.read(max_bytes + 1)  # never buffer more than the limit
     if len(content) > max_bytes:
-        raise HTTPException(
-            status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
-            detail=f"File exceeds maximum size of {settings.MAX_UPLOAD_SIZE_MB}MB",
-        )
+        raise _bad(f"File exceeds maximum size of {settings.MAX_UPLOAD_SIZE_MB}MB", status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
 
-    stored_name = _safe_filename(file.filename or "upload")
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in exts or not any(content.startswith(m) for m in magics):
+        raise _bad("File contents do not match the declared type")
 
+    stored_name = f"{uuid.uuid4().hex}{exts[0]}"
     if settings.S3_BUCKET:
-        file_path = await _save_to_s3(content, stored_name, subfolder, file.content_type)
+        key = await _save_to_s3(content, stored_name, subfolder, file.content_type)
     else:
-        file_path = _save_to_disk(content, stored_name, subfolder)
+        key = _save_to_disk(content, stored_name, subfolder)
 
     return {
-        "filename": file.filename,
+        "filename": (Path(file.filename or "upload").name)[:255],
         "stored_filename": stored_name,
-        "file_path": file_path,
+        "file_path": key,
         "mime_type": file.content_type,
         "file_size_bytes": len(content),
     }
@@ -75,14 +62,14 @@ async def save_upload(file: UploadFile, subfolder: str = "") -> dict:
 def _save_to_disk(content: bytes, stored_name: str, subfolder: str) -> str:
     upload_dir = Path(settings.UPLOAD_DIR) / subfolder
     upload_dir.mkdir(parents=True, exist_ok=True)
-    file_path = upload_dir / stored_name
-    file_path.write_bytes(content)
-    return str(file_path)
+    path = upload_dir / stored_name
+    path.write_bytes(content)
+    return str(path)
 
 
 async def _save_to_s3(content: bytes, stored_name: str, subfolder: str, content_type: str) -> str:
     import boto3
-    s3_key = f"{subfolder}/{stored_name}" if subfolder else stored_name
+    key = f"{subfolder}/{stored_name}" if subfolder else stored_name
     s3 = boto3.client(
         "s3",
         endpoint_url=settings.S3_ENDPOINT or None,
@@ -90,18 +77,15 @@ async def _save_to_s3(content: bytes, stored_name: str, subfolder: str, content_
         aws_secret_access_key=settings.S3_SECRET_KEY,
         region_name=settings.S3_REGION,
     )
-    s3.put_object(
-        Bucket=settings.S3_BUCKET,
-        Key=s3_key,
-        Body=content,
-        ContentType=content_type,
-    )
-    return s3_key
+    s3.put_object(Bucket=settings.S3_BUCKET, Key=key, Body=content, ContentType=content_type)
+    return key
 
 
 def get_file_path(stored_path: str) -> Path:
-    """Resolve a stored path to an absolute local path."""
+    """Resolve a stored path, refusing anything outside the upload directory."""
+    base = Path(settings.UPLOAD_DIR).resolve()
     p = Path(stored_path)
-    if p.is_absolute():
-        return p
-    return Path(settings.UPLOAD_DIR) / stored_path
+    p = (p if p.is_absolute() else base / p).resolve()
+    if not p.is_relative_to(base):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
+    return p

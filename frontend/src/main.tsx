@@ -13,7 +13,10 @@ import DashboardPage from './pages/DashboardPage';
 import VehiclesPage from './pages/VehiclesPage';
 import VehicleDetailPage from './pages/VehicleDetailPage';
 import NewVehiclePage from './pages/NewVehiclePage';
-import UsersPage from './pages/UsersPage';
+import TeamPage from './pages/TeamPage';
+import SignupPage from './pages/SignupPage';
+import AcceptInvitePage from './pages/AcceptInvitePage';
+import PlatformPage from './pages/PlatformPage';
 import CircularProgress from '@mui/material/CircularProgress';
 import Box from '@mui/material/Box';
 
@@ -59,9 +62,14 @@ function ProtectedRoute({ children }: { children: React.ReactNode }) {
   return <>{children}</>;
 }
 
-function AdminRoute({ children }: { children: React.ReactNode }) {
+function Home() {
   const { user } = useAuth();
-  if (user?.role !== 'admin') return <Navigate to="/" replace />;
+  return user?.role === 'platform_admin' ? <PlatformPage /> : <DashboardPage />;
+}
+
+function OwnerRoute({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  if (user?.role !== 'owner') return <Navigate to="/" replace />;
   return <>{children}</>;
 }
 
@@ -74,6 +82,8 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
           <AuthProvider>
             <Routes>
               <Route path="/login" element={<LoginPage />} />
+              <Route path="/signup" element={<SignupPage />} />
+              <Route path="/accept-invite" element={<AcceptInvitePage />} />
               <Route
                 element={
                   <ProtectedRoute>
@@ -81,16 +91,16 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
                   </ProtectedRoute>
                 }
               >
-                <Route index element={<DashboardPage />} />
+                <Route index element={<Home />} />
                 <Route path="vehicles" element={<VehiclesPage />} />
                 <Route path="vehicles/new" element={<NewVehiclePage />} />
                 <Route path="vehicles/:id" element={<VehicleDetailPage />} />
                 <Route
-                  path="users"
+                  path="team"
                   element={
-                    <AdminRoute>
-                      <UsersPage />
-                    </AdminRoute>
+                    <OwnerRoute>
+                      <TeamPage />
+                    </OwnerRoute>
                   }
                 />
               </Route>

@@ -52,7 +52,7 @@ export default function Layout() {
       </Toolbar>
       <Divider />
       <List>
-        {navItems.map((item) => (
+        {(user?.role === 'platform_admin' ? [] : navItems).map((item) => (
           <ListItem key={item.path} disablePadding>
             <ListItemButton
               component={Link}
@@ -65,16 +65,16 @@ export default function Layout() {
             </ListItemButton>
           </ListItem>
         ))}
-        {user?.role === 'admin' && (
+        {user?.role === 'owner' && (
           <ListItem disablePadding>
             <ListItemButton
               component={Link}
-              to="/users"
-              selected={location.pathname === '/users'}
+              to="/team"
+              selected={location.pathname === '/team'}
               onClick={() => setMobileOpen(false)}
             >
               <ListItemIcon><PeopleIcon /></ListItemIcon>
-              <ListItemText primary="Users" />
+              <ListItemText primary="Team" />
             </ListItemButton>
           </ListItem>
         )}
@@ -114,6 +114,9 @@ export default function Layout() {
           >
             <MenuItem disabled>
               <Typography variant="body2">{user?.email}</Typography>
+            </MenuItem>
+            <MenuItem disabled>
+              <Typography variant="caption">{user?.organisation?.name ?? 'Platform'} · {user?.role}</Typography>
             </MenuItem>
             <Divider />
             <MenuItem onClick={handleLogout}>Logout</MenuItem>

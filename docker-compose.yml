@@ -33,6 +33,7 @@ services:
       - uploads_data:/app/uploads
     networks:
       - internal
+      - external   # outbound only (webhooks, S3); no ports are published
     # Never expose backend directly — only through nginx
     expose:
       - "8000"

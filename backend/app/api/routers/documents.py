@@ -1,6 +1,6 @@
 """
-Documents router — upload and retrieve documents for a vehicle.
-Files are validated (type + size) before saving.
+Documents — scoped to the caller's organisation via the parent vehicle.
+Staff+ upload; managers+ delete.
 """
 from typing import List
 
@@ -8,11 +8,12 @@ from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Re
 from fastapi.responses import FileResponse
 from sqlalchemy.orm import Session
 
-from app.core.security import get_client_ip, get_current_user, require_staff_or_admin
+from app.core.security import current_member, get_client_ip, require_manager
+from app.core.tenancy import get_owned
 from app.database import get_db
 from app.models.document import Document, DocumentType
-from app.models.vehicle import Vehicle
 from app.models.user import User
+from app.models.vehicle import Vehicle
 from app.models.webhook import WebhookEvent
 from app.schemas.document import DocumentOut
 from app.services.audit_service import log_action
@@ -22,111 +23,68 @@ from app.services.webhook_service import dispatch_event
 router = APIRouter(prefix="/vehicles/{vehicle_id}/documents", tags=["documents"])
 
 
-def _get_vehicle_or_404(vehicle_id: int, db: Session) -> Vehicle:
-    vehicle = db.get(Vehicle, vehicle_id)
-    if not vehicle:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Vehicle not found")
-    return vehicle
+def _get_doc(db: Session, vehicle_id: int, doc_id: int, user: User) -> Document:
+    doc = db.query(Document).filter(
+        Document.id == doc_id, Document.vehicle_id == vehicle_id,
+        Document.organisation_id == user.organisation_id,
+    ).first()
+    if not doc:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
+    return doc
 
 
 @router.get("", response_model=List[DocumentOut])
-def list_documents(
-    vehicle_id: int,
-    db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
-):
-    _get_vehicle_or_404(vehicle_id, db)
-    return db.query(Document).filter(Document.vehicle_id == vehicle_id).order_by(Document.created_at.desc()).all()
+def list_documents(vehicle_id: int, db: Session = Depends(get_db), user: User = Depends(current_member)):
+    get_owned(db, Vehicle, vehicle_id, user, "Vehicle")
+    return db.query(Document).filter(
+        Document.vehicle_id == vehicle_id, Document.organisation_id == user.organisation_id
+    ).order_by(Document.created_at.desc()).all()
 
 
 @router.post("", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
 async def upload_document(
-    vehicle_id: int,
-    request: Request,
-    background_tasks: BackgroundTasks,
-    file: UploadFile,
-    doc_type: DocumentType = Form(...),
-    notes: str = Form(""),
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_staff_or_admin),
+    vehicle_id: int, request: Request, background_tasks: BackgroundTasks, file: UploadFile,
+    doc_type: DocumentType = Form(...), notes: str = Form("", max_length=2000),
+    db: Session = Depends(get_db), user: User = Depends(current_member),
 ):
-    vehicle = _get_vehicle_or_404(vehicle_id, db)
-
-    file_meta = await save_upload(file, subfolder=f"vehicle_{vehicle_id}")
+    vehicle = get_owned(db, Vehicle, vehicle_id, user, "Vehicle")
+    meta = await save_upload(file, subfolder=f"org_{user.organisation_id}/vehicle_{vehicle_id}")
 
     doc = Document(
-        vehicle_id=vehicle_id,
-        doc_type=doc_type,
-        filename=file_meta["filename"],
-        stored_filename=file_meta["stored_filename"],
-        file_path=file_meta["file_path"],
-        mime_type=file_meta["mime_type"],
-        file_size_bytes=file_meta["file_size_bytes"],
-        notes=notes or None,
-        uploaded_by_id=current_user.id,
+        organisation_id=user.organisation_id, vehicle_id=vehicle_id, doc_type=doc_type,
+        filename=meta["filename"], stored_filename=meta["stored_filename"], file_path=meta["file_path"],
+        mime_type=meta["mime_type"], file_size_bytes=meta["file_size_bytes"],
+        notes=notes or None, uploaded_by_id=user.id,
     )
     db.add(doc)
-    log_action(
-        db, "document.uploaded", "document",
-        entity_id=None, vehicle_id=vehicle_id,
-        user=current_user, ip_address=get_client_ip(request),
-        changes={"doc_type": doc_type.value, "filename": file.filename},
-    )
+    log_action(db, "document.uploaded", "document", vehicle_id=vehicle_id, user=user,
+               ip_address=get_client_ip(request),
+               changes={"doc_type": doc_type.value, "filename": meta["filename"]})
     db.commit()
     db.refresh(doc)
 
-    background_tasks.add_task(
-        dispatch_event, db, WebhookEvent.DOCUMENT_UPLOADED,
-        {"vehicle_id": vehicle_id, "vin": vehicle.vin, "doc_type": doc_type.value}
-    )
-
+    background_tasks.add_task(dispatch_event, user.organisation_id, WebhookEvent.DOCUMENT_UPLOADED,
+                              {"vehicle_id": vehicle_id, "vin": vehicle.vin, "doc_type": doc_type.value})
     return doc
 
 
 @router.get("/{doc_id}/download")
-def download_document(
-    vehicle_id: int,
-    doc_id: int,
-    db: Session = Depends(get_db),
-    _: User = Depends(get_current_user),
-):
-    doc = db.query(Document).filter(
-        Document.id == doc_id,
-        Document.vehicle_id == vehicle_id
-    ).first()
-    if not doc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
-
-    file_path = get_file_path(doc.file_path)
-    if not file_path.exists():
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found on disk")
-
-    return FileResponse(
-        path=str(file_path),
-        filename=doc.filename,
-        media_type=doc.mime_type or "application/octet-stream",
-    )
+def download_document(vehicle_id: int, doc_id: int, db: Session = Depends(get_db), user: User = Depends(current_member)):
+    doc = _get_doc(db, vehicle_id, doc_id, user)
+    path = get_file_path(doc.file_path)
+    if not path.exists():
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
+    return FileResponse(path=str(path), filename=doc.filename,
+                        media_type=doc.mime_type or "application/octet-stream")
 
 
 @router.delete("/{doc_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_document(
-    vehicle_id: int,
-    doc_id: int,
-    request: Request,
-    db: Session = Depends(get_db),
-    current_user: User = Depends(require_staff_or_admin),
+    vehicle_id: int, doc_id: int, request: Request,
+    db: Session = Depends(get_db), user: User = Depends(require_manager),
 ):
-    doc = db.query(Document).filter(
-        Document.id == doc_id,
-        Document.vehicle_id == vehicle_id
-    ).first()
-    if not doc:
-        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Document not found")
-
-    log_action(
-        db, "document.deleted", "document",
-        vehicle_id=vehicle_id, user=current_user, ip_address=get_client_ip(request),
-        changes={"filename": doc.filename}
-    )
+    doc = _get_doc(db, vehicle_id, doc_id, user)
+    log_action(db, "document.deleted", "document", vehicle_id=vehicle_id, user=user,
+               ip_address=get_client_ip(request), changes={"filename": doc.filename})
     db.delete(doc)
     db.commit()

@@ -1,0 +1,105 @@
+"""
+Team management — OWNER only. Everything is scoped to the owner's own organisation.
+Invites carry a one-time token; the owner shares the link, the invitee sets their own password.
+"""
+import hashlib
+import secrets
+from datetime import datetime, timedelta, timezone
+from typing import List
+
+from fastapi import APIRouter, Depends, HTTPException, Request, status
+from sqlalchemy.orm import Session
+
+from app.core.security import current_member, get_client_ip, require_owner
+from app.database import get_db
+from app.models.organisation import Invite, Organisation
+from app.models.user import User, UserRole
+from app.schemas.user import InviteCreate, InviteCreated, InviteOut, MemberUpdate, UserOut
+from app.services.audit_service import log_action
+from app.services.team import seats_used
+
+router = APIRouter(prefix="/team", tags=["team"])
+
+INVITE_DAYS = 7
+
+
+@router.get("/members", response_model=List[UserOut])
+def list_members(db: Session = Depends(get_db), user: User = Depends(current_member)):
+    return db.query(User).filter(User.organisation_id == user.organisation_id).order_by(User.created_at).all()
+
+
+@router.get("/invites", response_model=List[InviteOut])
+def list_invites(db: Session = Depends(get_db), user: User = Depends(require_owner)):
+    return db.query(Invite).filter(
+        Invite.organisation_id == user.organisation_id,
+        Invite.accepted_at.is_(None),
+        Invite.expires_at > datetime.now(timezone.utc),
+    ).order_by(Invite.created_at.desc()).all()
+
+
+@router.post("/invites", response_model=InviteCreated, status_code=status.HTTP_201_CREATED)
+def create_invite(
+    payload: InviteCreate, request: Request,
+    db: Session = Depends(get_db), user: User = Depends(require_owner),
+):
+    org = db.get(Organisation, user.organisation_id)
+    if seats_used(db, org.id) >= org.seat_limit:
+        raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED,
+                            detail=f"Your plan allows {org.seat_limit} seat(s). Upgrade to add more people.")
+    email = payload.email.lower()
+    if db.query(User).filter(User.email == email).first():
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This email already has an account")
+
+    token = secrets.token_urlsafe(32)
+    invite = Invite(
+        organisation_id=org.id, email=email, role=UserRole(payload.role),
+        token_hash=hashlib.sha256(token.encode()).hexdigest(),
+        expires_at=datetime.now(timezone.utc) + timedelta(days=INVITE_DAYS),
+        created_by_id=user.id,
+    )
+    db.add(invite)
+    db.flush()
+    log_action(db, "team.invited", "invite", entity_id=invite.id, user=user,
+               ip_address=get_client_ip(request), changes={"email": email, "role": payload.role})
+    db.commit()
+    db.refresh(invite)
+    return InviteCreated(**InviteOut.model_validate(invite).model_dump(), token=token)
+
+
+@router.delete("/invites/{invite_id}", status_code=status.HTTP_204_NO_CONTENT)
+def revoke_invite(invite_id: int, db: Session = Depends(get_db), user: User = Depends(require_owner)):
+    invite = db.query(Invite).filter(Invite.id == invite_id, Invite.organisation_id == user.organisation_id).first()
+    if not invite:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invite not found")
+    db.delete(invite)
+    db.commit()
+
+
+@router.patch("/members/{member_id}", response_model=UserOut)
+def update_member(
+    member_id: int, payload: MemberUpdate, request: Request,
+    db: Session = Depends(get_db), user: User = Depends(require_owner),
+):
+    member = db.query(User).filter(User.id == member_id, User.organisation_id == user.organisation_id).first()
+    if not member:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Member not found")
+    if member.role == UserRole.OWNER:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="The owner cannot be changed")
+
+    changes = {}
+    if payload.role is not None and UserRole(payload.role) != member.role:
+        changes["role"] = {"from": member.role.value, "to": payload.role}
+        member.role = UserRole(payload.role)
+    if payload.is_active is not None and payload.is_active != member.is_active:
+        if payload.is_active:
+            org = db.get(Organisation, user.organisation_id)
+            if seats_used(db, org.id) >= org.seat_limit:
+                raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail="Seat limit reached")
+        changes["is_active"] = {"from": member.is_active, "to": payload.is_active}
+        member.is_active = payload.is_active
+    if changes:
+        log_action(db, "team.member_updated", "user", entity_id=member.id, user=user,
+                   ip_address=get_client_ip(request), changes=changes)
+    db.commit()
+    db.refresh(member)
+    return member

@@ -2,9 +2,28 @@
 // Shared TypeScript types — mirrors backend Pydantic schemas
 // ============================================================
 
-export type UserRole = 'admin' | 'staff' | 'guest';
+export type UserRole = 'platform_admin' | 'owner' | 'manager' | 'staff';
+
+export interface Organisation {
+  id: number;
+  name: string;
+  account_type: 'individual' | 'company';
+  plan: string;
+  seat_limit: number;
+  is_active: boolean;
+  trial_ends_at?: string;
+}
+
+export interface Invite {
+  id: number;
+  email: string;
+  role: UserRole;
+  expires_at: string;
+  created_at: string;
+}
 
 export interface User {
+  organisation?: Organisation | null;
   id: number;
   email: string;
   full_name: string;
