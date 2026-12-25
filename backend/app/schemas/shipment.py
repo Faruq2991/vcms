@@ -4,6 +4,8 @@ from typing import Annotated, List, Literal, Optional
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, StringConstraints, field_validator, model_validator
 
+from app.models.document import DocumentType
+from app.models.issue import IssueType
 from app.models.shipment import PAAR_STAGES, ShipmentStage
 
 MAX_ITEMS = 50
@@ -54,6 +56,8 @@ class ContainerIn(BaseModel):
     size: optional(Literal["20ft", "40ft", "40ft HC", "45ft"]) = None
     cargo_description: optional(text(2000)) = None
     vehicles: List[VehicleIn] = Field(default_factory=list, max_length=MAX_VEHICLES_PER_CONTAINER)
+    free_days: optional(Annotated[int, Field(ge=0, le=365)]) = None
+    free_days_start: optional(date) = None
 
     @field_validator("number")
     @classmethod
@@ -67,6 +71,8 @@ class ContainerIn(BaseModel):
     def not_empty(self):
         if not self.vehicles and not self.cargo_description:
             raise ValueError(f"Say what is in container {self.number}: add a vehicle or describe the cargo")
+        if (self.free_days is None) != (self.free_days_start is None):
+            raise ValueError(f"For container {self.number}, enter both the free days and the day they start")
         return self
 
 
@@ -77,6 +83,10 @@ class ContainerOut(BaseModel):
     size: Optional[str] = None
     cargo_description: Optional[str] = None
     vehicles: List[VehicleOut] = []
+    free_days: Optional[int] = None
+    free_days_start: Optional[date] = None
+    last_free_day: Optional[date] = None
+    days_left: Optional[int] = None
 
 
 class ShipmentIn(BaseModel):
@@ -155,6 +165,13 @@ class ShipmentUpdate(BaseModel):
     model_config = ConfigDict(extra="allow")
 
 
+class OpenIssueOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    type: IssueType
+    opened_at: datetime
+
+
 class ShipmentListOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -166,6 +183,10 @@ class ShipmentListOut(BaseModel):
     is_stuck: bool
     assigned_to_id: Optional[int] = None
     assigned_to_name: Optional[str] = None
+    open_issues: List[OpenIssueOut] = []
+    days_left: Optional[int] = None
+    demurrage: Optional[Literal["over", "soon", "ok"]] = None
+    missing_documents: List[DocumentType] = []
     client_name: str
     port: str
     terminal: Optional[str] = None

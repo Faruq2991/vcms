@@ -13,7 +13,7 @@ from sqlalchemy import inspect, text
 from app.config import get_settings
 from app.core.security import hash_password
 from app.database import Base, SessionLocal, engine
-from app.models import audit_log, billing, document, email_token, financials, organisation, user, shipment, webhook  # noqa: F401
+from app.models import audit_log, billing, document, email_token, financials, issue, organisation, user, shipment, webhook  # noqa: F401
 from app.models.billing import Plan
 from app.models.user import User, UserRole
 

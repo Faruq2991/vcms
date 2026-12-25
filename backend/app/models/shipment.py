@@ -11,7 +11,9 @@ from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
 from app.config import get_settings
+from app.core.dates import nigerian_day, today
 from app.database import Base
+from app.models.document import DocumentType
 from app.models.organisation import as_utc
 
 
@@ -29,6 +31,20 @@ class ShipmentStage(str, enum.Enum):
 STAGES = list(ShipmentStage)
 PAAR_STAGES = (ShipmentStage.PAAR_APPLIED, ShipmentStage.PAAR_APPROVED)
 STAGE_COLUMN = Enum(ShipmentStage, native_enum=False, length=20, values_callable=lambda e: [s.value for s in e])
+
+
+# Papers a shipment should have, from which stage on. An assumption until checked with
+# working agents: change it here and every screen follows.
+EXPECTED_DOCUMENTS = [
+    # (document, from this stage, only when there is a container)
+    (DocumentType.BILL_OF_LADING, ShipmentStage.PAAR_APPLIED, False),
+    (DocumentType.FORM_M, ShipmentStage.PAAR_APPLIED, True),
+    (DocumentType.COMMERCIAL_INVOICE, ShipmentStage.PAAR_APPLIED, True),
+    (DocumentType.PAAR, ShipmentStage.PAAR_APPROVED, True),
+    (DocumentType.DUTY_RECEIPT, ShipmentStage.DUTY_PAID, False),
+    (DocumentType.RELEASE_ORDER, ShipmentStage.RELEASED, False),
+]
+DEMURRAGE_WARNING_DAYS = 3
 
 
 def stuck_cutoff() -> datetime:
@@ -67,6 +83,7 @@ class Shipment(Base):
     vehicles = relationship("Vehicle", back_populates="shipment", cascade="all, delete-orphan", order_by="Vehicle.id")
     containers = relationship("Container", back_populates="shipment", cascade="all, delete-orphan", order_by="Container.id")
     assigned_to = relationship("User")
+    issues = relationship("Issue", back_populates="shipment", cascade="all, delete-orphan", order_by="Issue.id")
     history = relationship("StageChange", back_populates="shipment", cascade="all, delete-orphan", order_by="StageChange.id.desc()")
     documents = relationship("Document", back_populates="shipment", cascade="all, delete-orphan")
     financials = relationship("Financials", back_populates="shipment", uselist=False, cascade="all, delete-orphan")
@@ -92,6 +109,36 @@ class Shipment(Base):
             Shipment.stage != ShipmentStage.PICKED_UP, Shipment.stage_changed_at <= cutoff,
             or_(Shipment.stage != ShipmentStage.PAAR_APPROVED, Shipment.arrival_date.is_(None), Shipment.arrival_date <= cutoff.date()),
         )
+
+    @property
+    def open_issues(self) -> list:
+        return [i for i in self.issues if i.closed_at is None]
+
+    @property
+    def days_left(self):
+        """Free days left on the container closest to running out. Negative means days over."""
+        return min((c.days_left for c in self.containers if c.days_left is not None), default=None)
+
+    @property
+    def demurrage(self):
+        """over | soon | ok, or None when no clock is running"""
+        left = self.days_left
+        if left is None or self.stage == ShipmentStage.PICKED_UP:
+            return None
+        return "over" if left < 0 else "soon" if left <= DEMURRAGE_WARNING_DAYS else "ok"
+
+    @property
+    def missing_documents(self) -> list:
+        if self.stage == ShipmentStage.PICKED_UP:
+            return []
+        have = {d.doc_type for d in self.documents}
+        at = STAGES.index(self.stage)
+        return [doc for doc, since, container_only in EXPECTED_DOCUMENTS
+                if doc not in have and at >= STAGES.index(since) and (self.containers or not container_only)]
+
+    @property
+    def needs_attention(self) -> bool:
+        return self.is_stuck or bool(self.open_issues) or self.demurrage in ("over", "soon")
 
     @property
     def assigned_to_name(self):
@@ -155,9 +202,26 @@ class Container(Base):
     number = Column(String(50), nullable=False, index=True)
     size = Column(String(10))
     cargo_description = Column(Text)  # anything in it that isn't a vehicle
+    # Demurrage clock. Terms differ, so people enter their own.
+    free_days = Column(Integer)
+    free_days_start = Column(Date)  # counts as the first free day
 
     shipment = relationship("Shipment", back_populates="containers")
     vehicles = relationship("Vehicle", back_populates="container", order_by="Vehicle.id")
+
+    @property
+    def last_free_day(self):
+        if self.free_days is None or self.free_days_start is None:
+            return None
+        return self.free_days_start + timedelta(days=self.free_days - 1)
+
+    @property
+    def days_left(self):
+        """0 on the last free day, negative once over. The clock stops at pickup."""
+        if self.last_free_day is None:
+            return None
+        done = self.shipment.stage == ShipmentStage.PICKED_UP
+        return (self.last_free_day - (nigerian_day(as_utc(self.shipment.stage_changed_at)) if done else today())).days
 
 
 class Vehicle(Base):

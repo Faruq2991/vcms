@@ -15,7 +15,8 @@ export default function GuidePage() {
         <Typography sx={{ maxWidth: '72ch' }}>
           VCMS replaces the spreadsheets clearing agents use to bring vehicles and containers through Nigerian ports. An
           agent records each shipment, with every vehicle and container in it, follows it from PAAR or arrival to pickup, keeps its
-          documents in one place, and tracks what the client owes and has paid.
+          documents in one place, warns when it is stuck or its free days are running out, and tracks what the client owes and has
+          paid.
         </Typography>
       </Panel>
 

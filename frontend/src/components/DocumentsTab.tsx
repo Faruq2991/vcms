@@ -1,180 +1,97 @@
-import React, { useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import {
-  Alert,
-  Box,
-  Button,
-  Card,
-  CardContent,
-  Chip,
-  CircularProgress,
-  MenuItem,
-  Select,
-  Typography,
-} from '@mui/material';
-import UploadIcon from '@mui/icons-material/Upload';
-import DownloadIcon from '@mui/icons-material/Download';
-import DeleteIcon from '@mui/icons-material/Delete';
+import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField, Typography } from '@mui/material';
 import { api } from '../services/api';
 import { useAuth, useReadOnly } from '../hooks/useAuth';
-import { errorText } from './platform/shared';
-import type { Document, DocumentType } from '../types';
+import type { Document, DocumentType, Shipment } from '../types';
+import { DOCUMENTS } from '../shipments';
+import { FILE_TYPES, downloadDocument } from '../documents';
+import { Panel, day, errorText } from './platform/shared';
 
-const DOC_TYPE_LABELS: Record<DocumentType, string> = {
-  bill_of_lading: 'Bill of Lading',
-  customs_form: 'Customs Form',
-  inspection_report: 'Inspection Report',
-  duty_receipt: 'Duty Receipt',
-  release_order: 'Release Order',
-  client_id: 'Client ID',
-  power_of_attorney: 'Power of Attorney',
-  other: 'Other',
-};
+const size = (bytes: number) => (bytes < 1_048_576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1_048_576).toFixed(1)} MB`);
 
-export default function DocumentsTab({ shipmentId }: { shipmentId: number }) {
-  const queryClient = useQueryClient();
+export default function DocumentsTab({ shipment: s }: { shipment: Shipment }) {
+  const qc = useQueryClient();
   const { user } = useAuth();
   const readOnly = useReadOnly();
-  const canDelete = !readOnly && (user?.role === 'owner' || user?.role === 'manager');
-  const fileRef = useRef<HTMLInputElement>(null);
-  const [docType, setDocType] = useState<DocumentType>('other');
-  const [uploadError, setUploadError] = useState('');
-
-  const { data: docs, isLoading } = useQuery<Document[]>({
-    queryKey: ['documents', shipmentId],
-    queryFn: () => api.get(`/shipments/${shipmentId}/documents`).then((r) => r.data),
-  });
-
-  const uploadMutation = useMutation({
-    mutationFn: async (file: File) => {
+  const canDelete = !readOnly && user?.role !== 'staff';
+  const file = useRef<HTMLInputElement>(null);
+  const [type, setType] = useState<DocumentType>(s.missing_documents[0] ?? 'other');
+  const [deleting, setDeleting] = useState<Document | null>(null);
+  const url = `/shipments/${s.id}/documents`;
+  const { data, isLoading, error } = useQuery<Document[]>({ queryKey: ['documents', s.id], queryFn: () => api.get(url).then((r) => r.data) });
+  const changed = () => {
+    for (const key of [['documents', s.id], ['shipment', String(s.id)], ['issues', s.id], ['shipments'], ['dashboard']]) qc.invalidateQueries({ queryKey: key });
+  };
+  const upload = useMutation({
+    mutationFn: ({ f, as }: { f: File; as: DocumentType }) => {
       const form = new FormData();
-      form.append('file', file);
-      form.append('doc_type', docType);
-      return api.post(`/shipments/${shipmentId}/documents`, form, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      form.append('file', f);
+      form.append('doc_type', as);
+      return api.post(url, form, { headers: { 'Content-Type': 'multipart/form-data' } });
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['documents', shipmentId] });
-      setUploadError('');
-    },
-    onError: (e) => setUploadError(errorText(e)),
+    onSuccess: changed,
   });
-
-  const deleteMutation = useMutation({
-    mutationFn: (docId: number) => api.delete(`/shipments/${shipmentId}/documents/${docId}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['documents', shipmentId] }),
-  });
-
-  // Fetched through the API client so the access token is sent; a plain link can't do that.
-  const download = async (doc: Document) => {
-    try {
-      const res = await api.get(`/shipments/${shipmentId}/documents/${doc.id}/download`, { responseType: 'blob' });
-      const url = URL.createObjectURL(res.data);
-      const a = window.document.createElement('a');
-      a.href = url;
-      a.download = doc.filename;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setUploadError('');
-    } catch {
-      setUploadError('Download failed. Please try again.');
-    }
-  };
-
-  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) uploadMutation.mutate(file);
-    e.target.value = '';
-  };
+  const remove = useMutation({ mutationFn: (id: number) => api.delete(`${url}/${id}`), onSuccess: () => { setDeleting(null); changed(); } });
+  const download = useMutation({ mutationFn: downloadDocument });
+  const pick = (as: DocumentType) => { setType(as); file.current?.click(); };
 
   if (isLoading) return <CircularProgress />;
+  if (error || !data) return <Alert severity="error">{errorText(error)}</Alert>;
+  const problem = upload.error ?? download.error;
 
   return (
-    <Box>
-      {/* Upload section */}
-      {!readOnly && (<Card sx={{ mb: 2 }}>
-        <CardContent>
-          <Typography variant="subtitle1" fontWeight={600} mb={2}>Upload Document</Typography>
-          {uploadError && <Alert severity="error" sx={{ mb: 1 }}>{uploadError}</Alert>}
-          <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', flexWrap: 'wrap' }}>
-            <Select
-              size="small"
-              value={docType}
-              onChange={(e) => setDocType(e.target.value as DocumentType)}
-              sx={{ minWidth: 180 }}
-            >
-              {Object.entries(DOC_TYPE_LABELS).map(([value, label]) => (
-                <MenuItem key={value} value={value}>{label}</MenuItem>
-              ))}
-            </Select>
-            <input
-              ref={fileRef}
-              type="file"
-              hidden
-              accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx"
-              onChange={handleFileChange}
-            />
-            <Button
-              variant="outlined"
-              startIcon={<UploadIcon />}
-              onClick={() => fileRef.current?.click()}
-              disabled={uploadMutation.isPending}
-            >
-              {uploadMutation.isPending ? 'Uploading...' : 'Choose File'}
-            </Button>
-          </Box>
-          <Typography variant="caption" color="text.secondary" mt={1} display="block">
-            Allowed: PDF, JPG, PNG, WEBP, DOC, DOCX — max 20MB
-          </Typography>
-        </CardContent>
-      </Card>)}
-      {readOnly && uploadError && <Alert severity="error" sx={{ mb: 2 }}>{uploadError}</Alert>}
+    <>
+      <input ref={file} type="file" hidden accept={FILE_TYPES} onChange={(e) => { const f = e.target.files?.[0]; if (f) upload.mutate({ f, as: type }); e.target.value = ''; }} />
+      {problem && <Alert severity="error" sx={{ mb: 2 }}>{errorText(problem)}</Alert>}
 
-      {/* Document list */}
-      {docs?.length === 0 ? (
-        <Typography color="text.secondary">No documents uploaded yet.</Typography>
-      ) : (
-        docs?.map((doc) => (
-          <Card key={doc.id} sx={{ mb: 1 }}>
-            <CardContent sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', py: '12px !important' }}>
-              <Box>
-                <Typography variant="body2" fontWeight={600}>{doc.filename}</Typography>
-                <Chip
-                  label={DOC_TYPE_LABELS[doc.doc_type]}
-                  size="small"
-                  variant="outlined"
-                  sx={{ mt: 0.5 }}
-                />
-                {doc.file_size_bytes && (
-                  <Typography variant="caption" color="text.secondary" ml={1}>
-                    {(doc.file_size_bytes / 1024).toFixed(0)} KB
-                  </Typography>
-                )}
-              </Box>
-              <Box sx={{ display: 'flex', gap: 1 }}>
-                <Button
-                  size="small"
-                  startIcon={<DownloadIcon />}
-                  onClick={() => download(doc)}
-                >
-                  Download
-                </Button>
-                {canDelete && <Button
-                  size="small"
-                  color="error"
-                  startIcon={<DeleteIcon />}
-                  onClick={() => {
-                    if (confirm('Delete this document?')) deleteMutation.mutate(doc.id);
-                  }}
-                >
-                  Delete
-                </Button>}
-              </Box>
-            </CardContent>
-          </Card>
-        ))
+      {s.missing_documents.length > 0 && (
+        <Panel title="Still missing" note="Usually needed by this stage.">
+          {s.missing_documents.map((m) => (
+            <Box key={m} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, py: 0.75, borderTop: '1px solid', borderColor: 'divider' }}>
+              <Typography>{DOCUMENTS[m]}</Typography>
+              {!readOnly && <Button size="small" disabled={upload.isPending} onClick={() => pick(m)} aria-label={`Upload ${DOCUMENTS[m]}`}>Upload</Button>}
+            </Box>
+          ))}
+        </Panel>
       )}
-    </Box>
+
+      <Panel title="Documents">
+        {!readOnly && (
+          <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap', mb: 1 }}>
+            <TextField select size="small" label="Type" value={type} onChange={(e) => setType(e.target.value as DocumentType)} sx={{ minWidth: 210 }}>
+              {Object.entries(DOCUMENTS).map(([k, v]) => <MenuItem key={k} value={k}>{v}</MenuItem>)}
+            </TextField>
+            <Button variant="contained" disabled={upload.isPending} onClick={() => file.current?.click()}>{upload.isPending ? 'Uploading' : 'Choose file'}</Button>
+            <Typography variant="body2" color="text.secondary">PDF, Word or photo, up to 20 MB</Typography>
+          </Box>
+        )}
+        {data.length === 0 && <Typography color="text.secondary">Nothing uploaded yet.</Typography>}
+        {data.map((d) => (
+          <Box key={d.id} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, py: 1.25, borderTop: '1px solid', borderColor: 'divider', flexWrap: 'wrap' }}>
+            <Box sx={{ minWidth: 0 }}>
+              <Typography sx={{ fontWeight: 600 }}>{DOCUMENTS[d.doc_type]}{d.issue_id && ', for an issue'}</Typography>
+              <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{d.filename}, {d.file_size_bytes ? `${size(d.file_size_bytes)}, ` : ''}{day(d.created_at)}</Typography>
+            </Box>
+            <Box>
+              <Button size="small" onClick={() => download.mutate(d)}>Download</Button>
+              {canDelete && <Button size="small" color="error" onClick={() => { remove.reset(); setDeleting(d); }}>Delete</Button>}
+            </Box>
+          </Box>
+        ))}
+      </Panel>
+
+      <Dialog open={!!deleting} onClose={() => setDeleting(null)} maxWidth="xs">
+        <DialogTitle>Delete this document?</DialogTitle>
+        <DialogContent>
+          {remove.isError && <Alert severity="error" sx={{ mb: 1 }}>{errorText(remove.error)}</Alert>}
+          <Typography sx={{ overflowWrap: 'anywhere' }}>{deleting?.filename} will be removed from this shipment. This can't be undone.</Typography>
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setDeleting(null)}>Cancel</Button>
+          <Button variant="contained" color="error" disabled={remove.isPending} onClick={() => remove.mutate(deleting!.id)}>Delete</Button>
+        </DialogActions>
+      </Dialog>
+    </>
   );
 }

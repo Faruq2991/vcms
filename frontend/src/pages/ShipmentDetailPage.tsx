@@ -1,14 +1,15 @@
 import { useState } from 'react';
-import { Link as RouterLink, useParams } from 'react-router-dom';
+import { Link as RouterLink, useParams, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Box, Button, CircularProgress, Link, Tab, Tabs, Typography } from '@mui/material';
 import { api } from '../services/api';
 import { useAuth, useReadOnly } from '../hooks/useAuth';
 import AssigneeField from '../components/AssigneeField';
 import type { Shipment, Vehicle } from '../types';
-import { STAGES, howLong } from '../shipments';
+import { STAGES, freeDays, howLong } from '../shipments';
 import StageProgress from '../components/StageProgress';
 import FinancialsTab from '../components/FinancialsTab';
+import IssuesTab from '../components/IssuesTab';
 import DocumentsTab from '../components/DocumentsTab';
 import { Panel, day, errorText } from '../components/platform/shared';
 
@@ -33,7 +34,8 @@ export default function ShipmentDetailPage() {
   const { id } = useParams();
   const readOnly = useReadOnly();
   const staff = useAuth().user?.role === 'staff';
-  const [tab, setTab] = useState(0);
+  const [params] = useSearchParams();
+  const [tab, setTab] = useState(params.get('tab') === 'documents' ? 2 : 0);
   const { data: s, isLoading, error } = useQuery<Shipment>({ queryKey: ['shipment', id], queryFn: () => api.get(`/shipments/${id}`).then((r) => r.data) });
   if (isLoading) return <Box display="flex" justifyContent="center" mt={8}><CircularProgress /></Box>;
   if (error || !s) return <Alert severity="error">{errorText(error)}</Alert>;
@@ -54,7 +56,7 @@ export default function ShipmentDetailPage() {
       <StageProgress shipment={s} />
 
       <Tabs value={tab} variant="scrollable" allowScrollButtonsMobile onChange={(_, v) => setTab(v)} sx={{ mb: 2.5 }}>
-        <Tab label="Details" /><Tab label="Documents" /><Tab label="Costs and payments" /><Tab label="History" />
+        <Tab label="Details" /><Tab label={s.open_issues.length ? `Issues (${s.open_issues.length})` : 'Issues'} /><Tab label={s.missing_documents.length ? `Documents (${s.missing_documents.length} missing)` : 'Documents'} /><Tab label="Costs and payments" /><Tab label="History" />
       </Tabs>
 
       {tab === 0 && (
@@ -63,6 +65,12 @@ export default function ShipmentDetailPage() {
             {s.vehicles.length > 0 && <Panel title={s.vehicles.length === 1 ? 'Vehicle' : 'Vehicles'}>{s.vehicles.map((v) => <Car key={v.vin} v={v} />)}</Panel>}
             {s.containers.map((c) => (
               <Panel key={c.number} title={`Container ${c.number}`} note={c.size ?? undefined}>
+                {c.last_free_day && c.days_left != null ? (
+                  <Typography sx={{ pb: 1.25, fontWeight: 600, color: c.days_left < 0 ? '#B42318' : c.days_left <= 3 ? '#8A4B00' : 'text.primary' }}>
+                    {s.stage === 'picked_up' ? (c.days_left < 0 ? `Picked up ${freeDays(c.days_left)}` : 'Picked up within its free days') : `Free days: ${freeDays(c.days_left).toLowerCase()}`}
+                    <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>Last free day {day(c.last_free_day)}</Typography>
+                  </Typography>
+                ) : s.stage !== 'picked_up' && <Typography variant="body2" color="text.secondary" sx={{ pb: 1.25 }}>Free days not entered, so there's no demurrage warning. Add them under Edit details.</Typography>}
                 {c.vehicles.map((v) => <Car key={v.vin} v={v} />)}
                 {c.cargo_description && <Box sx={{ py: 1, borderTop: '1px solid', borderColor: 'divider' }}>
                   <Typography sx={{ fontWeight: 600 }}>{c.vehicles.length ? 'Other cargo' : 'Cargo'}</Typography>
@@ -81,9 +89,10 @@ export default function ShipmentDetailPage() {
           </Box>
         </Box>
       )}
-      {tab === 1 && <DocumentsTab shipmentId={s.id} />}
-      {tab === 2 && <FinancialsTab shipmentId={s.id} />}
-      {tab === 3 && (
+      {tab === 1 && <IssuesTab shipment={s} />}
+      {tab === 2 && <DocumentsTab shipment={s} />}
+      {tab === 3 && <FinancialsTab shipmentId={s.id} />}
+      {tab === 4 && (
         <Panel title="Stage history" note="Every move is recorded and can't be edited.">
           {s.history.map((h, i) => {
             const until = i === 0 ? (s.stage === 'picked_up' ? null : Date.now()) : s.history[i - 1].changed_at;

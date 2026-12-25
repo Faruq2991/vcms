@@ -138,7 +138,33 @@ export interface StageChange { from_stage: Stage | null; to_stage: Stage; reason
 
 export interface Vehicle { vin: string; make: string; model: string; year: number; color?: string | null }
 
-export interface Container { number: string; size?: string | null; cargo_description?: string | null; vehicles: Vehicle[] }
+export interface Container {
+  number: string;
+  size?: string | null;
+  cargo_description?: string | null;
+  vehicles: Vehicle[];
+  free_days?: number | null;
+  free_days_start?: string | null;
+  last_free_day?: string | null;
+  days_left?: number | null;
+}
+
+export type IssueType = 'officer_assignment' | 'officer_availability' | 'customs_query' | 'duty_reassessment' | 'document_rejected' | 'other';
+
+export interface Issue {
+  id: number;
+  shipment_id: number;
+  type: IssueType;
+  notes: string | null;
+  handler_id: number | null;
+  handler_name: string | null;
+  opened_by_name: string | null;
+  opened_at: string;
+  closed_by_name: string | null;
+  closed_at: string | null;
+  resolution: string | null;
+  documents: Document[];
+}
 
 export interface ShipmentListItem {
   id: number;
@@ -149,6 +175,10 @@ export interface ShipmentListItem {
   is_stuck: boolean;
   assigned_to_id?: number | null;
   assigned_to_name?: string | null;
+  open_issues: Array<{ type: IssueType; opened_at: string }>;
+  days_left: number | null;
+  demurrage: 'over' | 'soon' | 'ok' | null;
+  missing_documents: DocumentType[];
   client_name: string;
   port: string;
   terminal?: string | null;
@@ -174,6 +204,9 @@ export interface Port { group: string; name: string; terminals: string[]; bonded
 
 export type DocumentType =
   | 'bill_of_lading'
+  | 'form_m'
+  | 'commercial_invoice'
+  | 'paar'
   | 'customs_form'
   | 'inspection_report'
   | 'duty_receipt'
@@ -184,6 +217,7 @@ export type DocumentType =
 
 export interface Document {
   id: number;
+  issue_id?: number | null;
   shipment_id: number;
   doc_type: DocumentType;
   filename: string;
@@ -222,25 +256,27 @@ export interface Financials {
   updated_at: string;
 }
 
+export interface Activity {
+  id: number;
+  action: string;
+  by: string | null;
+  changes: Record<string, unknown> | null;
+  shipment_id: number | null;
+  title: string | null;
+  created_at: string;
+}
+
 export interface DashboardData {
-  shipments: {
-    total: number;
-    active: number;
-    stuck: number;
-    by_stage: Partial<Record<Stage, number>>;
-  };
-  financials: {
-    total_billed: number;
-    total_paid: number;
-    outstanding: number;
-  };
-  recent_activity: Array<{
-    id: number;
-    action: string;
-    entity_type: string;
-    shipment_id?: number;
-    created_at: string;
-  }>;
+  shipments: { total: number; active: number; stuck: number; open_issues: number; unassigned: number | null; by_stage: Partial<Record<Stage, number>> };
+  attention: ShipmentListItem[];
+  attention_total: number;
+  containers: Array<{ number: string; shipment_id: number; client_name: string; last_free_day: string; days_left: number }>;
+  containers_total: number;
+  containers_without_clock: number;
+  missing_documents: Array<{ shipment_id: number; title: string; client_name: string; missing: DocumentType[] }>;
+  missing_documents_total: number;
+  financials: { total_billed: number; total_paid: number; outstanding: number };
+  recent_activity: Activity[];
 }
 
 export interface TokenResponse {

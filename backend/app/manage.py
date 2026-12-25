@@ -10,7 +10,7 @@ import sys
 
 from app.core.security import hash_password
 from app.database import SessionLocal
-from app.models import audit_log, billing, document, email_token, financials, organisation, shipment, user, webhook  # noqa: F401
+from app.models import audit_log, billing, document, email_token, financials, issue, organisation, shipment, user, webhook  # noqa: F401
 from app.models.user import User
 from app.schemas.user import check_password
 from app.services.audit_service import log_action

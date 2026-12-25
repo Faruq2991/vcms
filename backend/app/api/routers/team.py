@@ -19,6 +19,7 @@ from app.models.user import User, UserRole
 from app.schemas.user import AssigneeOut, InviteCreate, InviteCreated, InviteOut, MemberUpdate, UserOut
 from app.services.audit_service import log_action
 from app.services.email_service import invite_message, notice_message, send_email
+from app.services.issues import refresh_handlers
 from app.services.team import seats_used
 from app.services.two_factor import turn_off
 
@@ -122,6 +123,7 @@ def update_member(
                 Shipment.stage != ShipmentStage.PICKED_UP).update({"assigned_to_id": None})
             changes["shipments_unassigned"] = freed
     if changes:
+        refresh_handlers(db, user.organisation_id)
         log_action(db, "team.member_updated", "user", entity_id=member.id, user=user,
                    ip_address=get_client_ip(request), changes=changes)
     db.commit()

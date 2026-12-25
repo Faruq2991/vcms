@@ -17,7 +17,7 @@ export default function ShipmentsPage() {
   const readOnly = useReadOnly();
   const [params, setParams] = useSearchParams();
   const wanted = params.get('show') ?? '';
-  const show = wanted === 'stuck' || STAGES[wanted as Stage] ? wanted : '';
+  const show = wanted === 'stuck' || wanted === 'issues' || STAGES[wanted as Stage] ? wanted : '';
   const staff = useAuth().user?.role === 'staff';
   const assignees = useAssignees();
   const who = params.get('who') ?? '';
@@ -27,7 +27,7 @@ export default function ShipmentsPage() {
   const { data, isLoading, error, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
     queryKey: ['shipments', term, show, who],
     queryFn: ({ pageParam }) => api.get<ShipmentListItem[]>('/shipments', {
-      params: { search: term || undefined, ...(show === 'stuck' ? { stuck: true } : { stage: show || undefined }), assigned_to: who || undefined, skip: pageParam, limit: PAGE },
+      params: { search: term || undefined, ...(show === 'stuck' ? { stuck: true } : show === 'issues' ? { issues: true } : { stage: show || undefined }), assigned_to: who || undefined, skip: pageParam, limit: PAGE },
     }).then((r) => r.data),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => (last.length === PAGE ? pages.length * PAGE : undefined),
@@ -50,7 +50,8 @@ export default function ShipmentsPage() {
         <TextField size="small" select label="Show" value={show} onChange={(e) => set('show', e.target.value)} sx={{ minWidth: 190 }}
           InputLabelProps={{ shrink: true }} SelectProps={{ displayEmpty: true }}>
           <MenuItem value="">All shipments</MenuItem>
-          <MenuItem value="stuck" divider>Stuck, longest first</MenuItem>
+          <MenuItem value="stuck">Stuck, longest first</MenuItem>
+          <MenuItem value="issues" divider>With an open issue</MenuItem>
           {STAGE_ORDER.map((s) => <MenuItem key={s} value={s}>{STAGES[s].label}</MenuItem>)}
         </TextField>
         {!staff && <TextField size="small" select label="Assigned to" value={assignees.data ? who : ''} onChange={(e) => set('who', e.target.value)} sx={{ minWidth: 170 }}
