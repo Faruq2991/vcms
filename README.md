@@ -36,14 +36,22 @@ npm install
 npm run dev
 ```
 
-### Database migrations (Alembic)
+## Updating to a new version
+
+```bash
+docker compose exec db pg_dump -U vcms vcms > backup.sql   # optional safety copy
+git pull
+docker compose up -d --build
+```
+Database changes are applied automatically when the backend starts, and your data is kept.
+Never run `docker compose down -v` to update: `-v` deletes the database and all uploads.
+
+### Changing the database (developers)
 ```bash
 cd backend
-# After changing models, generate a migration:
-alembic revision --autogenerate -m "describe your change"
-# Apply migrations:
-alembic upgrade head
+alembic revision --autogenerate -m "describe your change"   # then review the file in alembic/versions/
 ```
+It is applied at the next start.
 
 ## Architecture
 
@@ -127,9 +135,9 @@ Every account belongs to an **organisation**. Signing up as an individual create
 | OWNER | Everything in their organisation, including team, invites and webhooks |
 | MANAGER | Vehicles, documents, costs, payments, deletes |
 | STAFF | Add/update vehicles, upload documents, view everything else |
-| PLATFORM_ADMIN | Service operator (seeded from `.env`). Suspends/limits organisations. Belongs to no organisation and **cannot read any customer's vehicles, documents or payments** |
+| PLATFORM_ADMIN | Service operator (seeded from `.env`). Manages plans, subscriptions, trials and seats, and can suspend organisations. Belongs to no organisation and sees only **counts** of vehicles, never a customer's vehicles, documents, clients or payments |
 
-New endpoints: `POST /api/auth/signup`, `POST /api/auth/accept-invite`, `/api/team/*` (owner), `/api/platform/*` (platform admin).
+Account endpoints: `POST /api/auth/signup`, `POST /api/auth/accept-invite`, `/api/team/*` and `/api/billing/*` (owner), `/api/platform/*` (platform admin).
 
 ## Tests
 

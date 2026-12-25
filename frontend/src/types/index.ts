@@ -4,14 +4,108 @@
 
 export type UserRole = 'platform_admin' | 'owner' | 'manager' | 'staff';
 
+export type OrgStatus = 'active' | 'trial' | 'trial_ended' | 'overdue' | 'suspended';
+
 export interface Organisation {
   id: number;
   name: string;
   account_type: 'individual' | 'company';
-  plan: string;
+  status: OrgStatus;
+  plan_name: string;
+  total_seats: number;
+  access_ends_at?: string | null;
+}
+
+export interface Plan {
+  id: number;
+  name: string;
+  description: string;
+  price_ngn: number;
   seat_limit: number;
-  is_active: boolean;
-  trial_ends_at?: string;
+  features: string[];
+  is_published: boolean;
+}
+
+export interface PlanAdmin extends Plan { organisations: number }
+
+export interface SubscriptionPayment {
+  id: number;
+  plan_name: string;
+  months: number;
+  amount_ngn: number;
+  method: string;
+  reference?: string | null;
+  paid_at: string;
+  period_start: string;
+  period_end: string;
+  voided_at?: string | null;
+}
+
+export interface UpgradeRequest {
+  id: number;
+  organisation_id: number;
+  organisation_name: string;
+  plan_id: number;
+  plan_name: string;
+  months: number;
+  note?: string | null;
+  requested_by?: string | null;
+  created_at: string;
+}
+
+export interface OrgSummary {
+  id: number;
+  name: string;
+  account_type: 'individual' | 'company';
+  status: OrgStatus;
+  plan_id: number | null;
+  plan_name: string;
+  seats_used: number;
+  total_seats: number;
+  extra_seats: number;
+  trial_ends_at: string | null;
+  paid_until: string | null;
+  access_ends_at: string | null;
+  last_active_at: string | null;
+  created_at: string;
+  owner_name: string | null;
+  owner_email: string | null;
+}
+
+export interface OrgDetail extends OrgSummary {
+  plan_features: string[];
+  plan_price_ngn: number | null;
+  vehicles_total: number;
+  vehicles_this_month: number;
+  members: Array<{ id: number; full_name: string; email: string; role: UserRole; is_active: boolean; last_active_at: string | null }>;
+  payments: SubscriptionPayment[];
+  voidable_payment_id: number | null;
+  open_request: UpgradeRequest | null;
+  history: Array<{ id: number; action: string; changes: Record<string, string | number> | null; created_at: string; by: string | null }>;
+}
+
+export interface TrendMonth { month: string; signups: number; vehicles: number; revenue: number }
+
+export interface PlatformOverview {
+  counts: Record<OrgStatus | 'total', number>;
+  recurring_ngn: number;
+  active_users_30d: number;
+  trend: TrendMonth[];
+  schedule: OrgSummary[];
+  requests: UpgradeRequest[];
+  published_plans: number;
+  payment_instructions_set: boolean;
+}
+
+export interface PlatformSettings { payment_instructions: string; support_contact: string }
+
+export interface Billing extends PlatformSettings {
+  organisation: Organisation;
+  plan_id: number | null;
+  seats_used: number;
+  plans: Plan[];
+  payments: SubscriptionPayment[];
+  open_request: UpgradeRequest | null;
 }
 
 export interface Invite {

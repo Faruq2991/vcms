@@ -51,15 +51,16 @@ class PasswordChange(BaseModel):
 
 
 class OrganisationOut(BaseModel):
+    """What members see about their own organisation."""
     model_config = ConfigDict(from_attributes=True)
 
     id: int
     name: str
     account_type: str
-    plan: str
-    seat_limit: int
-    is_active: bool
-    trial_ends_at: Optional[datetime] = None
+    status: str
+    plan_name: str
+    total_seats: int
+    access_ends_at: Optional[datetime] = None
 
 
 class UserOut(BaseModel):
@@ -102,9 +103,3 @@ class InviteCreated(InviteOut):
 class MemberUpdate(BaseModel):
     role: Optional[Literal["manager", "staff"]] = None
     is_active: Optional[bool] = None
-
-
-class OrganisationAdminUpdate(BaseModel):
-    is_active: Optional[bool] = None
-    seat_limit: Optional[int] = Field(default=None, ge=1, le=1000)
-    plan: Optional[str] = Field(default=None, max_length=50)

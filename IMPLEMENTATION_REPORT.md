@@ -279,7 +279,38 @@ I found these while reviewing and testing my own code.
 - **S3 storage is incomplete**: uploads go to the bucket but downloads do not read from it. Leave `S3_BUCKET` empty for now.
 - Deleting a document removes its record but leaves the file on disk.
 - Changing a password does not end sessions already open on other devices.
-- PostgreSQL row-level security and Alembic migrations.
+- PostgreSQL row-level security.
 
-## Upgrading an existing database
-Models changed (new columns and tables), and `create_all` does not alter existing tables. For a development database with no real data: `docker compose down -v`, then `up` again. Proper Alembic migrations should be generated before any real customer data exists.
+---
+
+# Addendum — Step 2: Platform management, plans and billing (December 25, 2026)
+
+## Why
+The platform page was a bare list. It didn't say who was signed in, what the page was for, what plan a customer was on, or what to do next. There was also no way to sell anything.
+
+## What was built
+**Platform manager**
+- **Overview:** who you are and what you can see, a to-do list (plan requests, setup steps, customers whose time ran out), business figures, a schedule of when each trial or paid period ends, and six-month trends.
+- **Organisations:** searchable list, and a page per organisation with plan, seats, usage, payments, people and a history of what was done. Actions: record payment, void the latest payment, extend trial, change plan, extra seats, suspend, reactivate.
+- **Plans:** name, price, seats and description per tier, published or not, plus the payment instructions customers see.
+- **How it works:** a plain-language guide to the system, the statuses and the roles.
+
+**Customer (owner only)**
+- **Billing page:** current plan, days left, seats used, available plans, past payments, and a button to request a plan.
+- **Notice** on every page during the last 7 days and after time runs out.
+
+## Decisions
+- **Payments are recorded by hand for now.** The customer requests a plan, pays by transfer, and the platform manager records it. No card data touches the system. An online gateway can later call the same `record_payment` function.
+- **Paying early never loses days.** New time starts when the current trial or paid period ends.
+- **Payments are never edited or deleted.** A mistake is voided, which keeps the row and restores the previous plan and end date.
+- **Status is computed from dates, not stored,** so it can't go stale.
+- **Nobody is locked out automatically** when time runs out. The platform manager decides.
+- **Only seat limits are enforced per plan.** Feature lists are descriptions.
+- **Starter plans are unpublished.** Their prices are examples, hidden from customers until edited and published.
+- **Privacy:** the platform endpoints return counts of vehicles but no vehicle, document, client or customer payment. A test checks this.
+
+## Migrations
+Alembic now runs at startup behind a lock. A version 1.1 database is recognised and upgraded in place. This was tested by filling a 1.1 database, starting the new version on it, and confirming every record and the signed-in session survived.
+
+## Verification
+24 backend tests pass on SQLite and on PostgreSQL 16 through the real migrations. The new screens were driven in a browser at desktop and phone widths. The Docker images have still not been built in the development environment.
