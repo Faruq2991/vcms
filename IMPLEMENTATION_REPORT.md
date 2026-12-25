@@ -392,3 +392,22 @@ Login tokens are still kept in the browser's storage. Moving them to HTTP-only c
 
 ## Migration 0006
 Arrived stays; Under inspection and Customs hold become Examination; Cleared and Released become Released; Delivered becomes Picked up. The old label is kept in each shipment's history. "Customs hold" will come back as an issue on the shipment, as the design document describes.
+
+---
+
+# Addendum — Step 7: Assigned jobs (December 25, 2026)
+
+## Rule, as decided by the product owner
+Staff see only the shipments assigned to them. Owners and managers see everything and hand out the work.
+
+## How it works
+- The rule lives in one place (`visible_shipments` in `app/core/tenancy.py`) and covers lists, search, documents, costs, history, dashboard figures, activity and terminal suggestions. A job that isn't theirs is reported as "not found".
+- A shipment has one assignee. A shipment added by a staff member is theirs. Only owners and managers can reassign.
+- Reassigning, demoting or disabling someone takes effect immediately. Disabling someone puts their unfinished jobs back to "nobody yet".
+- The full team list, with emails and two-factor status, is now for the owner only. Managers get names to assign to.
+
+## Migration 0007
+Jobs added by a staff member are given to them. All others start unassigned, so an owner or manager needs to hand them out.
+
+## Found by the tests
+While adding this, a test showed that staff could still download a document from someone else's job through its direct address. That was fixed before release.

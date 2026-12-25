@@ -179,7 +179,8 @@ def test_account_is_view_only_once_time_runs_out(client):
     staff = invite_and_join(client, owner, "s@a.example.com", "staff")
     oid, past = org_id(client, owner), datetime.now(timezone.utc) - timedelta(days=1)
     pdf = lambda: {"file": ("x.pdf", b"%PDF-1.4 x", "application/pdf")}
-    vid = client.post("/api/shipments", json=shipment_payload(), headers=owner).json()["id"]
+    sid = client.get("/api/auth/me", headers=staff).json()["id"]
+    vid = client.post("/api/shipments", json=shipment_payload(assigned_to_id=sid), headers=owner).json()["id"]
     v = f"/api/shipments/{vid}"
     did = client.post(v + "/documents", headers=owner, data={"doc_type": "other"}, files=pdf()).json()["id"]
     invite = client.post("/api/team/invites", json={"email": "p@a.example.com", "role": "staff"}, headers=owner).json()["id"]
@@ -215,4 +216,5 @@ def test_account_is_view_only_once_time_runs_out(client):
     # A payment opens it up again at once
     client.post(f"/api/platform/organisations/{oid}/payments", headers=admin, json={"plan_id": team, "months": 1, "amount_ngn": 1})
     assert client.patch(f"/api/team/members/{sid}", json={"is_active": True}, headers=owner).status_code == 200
+    client.put(v + "/assignee", json={"user_id": sid}, headers=owner)  # disabling them had freed the job
     assert [r.status_code for r in writes()] == [201, 200, 200, 201, 200, 201, 201]

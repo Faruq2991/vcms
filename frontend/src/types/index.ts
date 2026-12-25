@@ -147,6 +147,8 @@ export interface ShipmentListItem {
   stage: Stage;
   stage_changed_at: string;
   is_stuck: boolean;
+  assigned_to_id?: number | null;
+  assigned_to_name?: string | null;
   client_name: string;
   port: string;
   terminal?: string | null;
@@ -165,6 +167,8 @@ export interface Shipment extends ShipmentListItem {
   client_email?: string | null;
   notes?: string | null;
 }
+
+export interface Assignee { id: number; full_name: string; role: UserRole }
 
 export interface Port { group: string; name: string; terminals: string[]; bonded: string[]; yours: string[] }
 

@@ -58,7 +58,7 @@ def test_paar_never_applies_to_vehicles_on_their_own(client):
 def test_full_journey_is_recorded(client):
     h = signup(client, "o@a.example.com")
     staff = invite_and_join(client, h, "s@a.example.com", "staff")
-    s = create(client, h, **BOX)
+    s = create(client, staff, **BOX)
     order = ["paar_approved", "arrived", "duty_paid", "examination", "released", "picked_up"]
     for stage in order:
         assert move(client, staff, s, stage).json()["stage"] == stage

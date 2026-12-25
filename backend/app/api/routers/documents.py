@@ -24,6 +24,7 @@ router = APIRouter(prefix="/shipments/{shipment_id}/documents", tags=["documents
 
 
 def _get_doc(db: Session, shipment_id: int, doc_id: int, user: User) -> Document:
+    get_owned(db, Shipment, shipment_id, user, "Shipment")  # staff: only if the job is theirs
     doc = db.query(Document).filter(
         Document.id == doc_id, Document.shipment_id == shipment_id,
         Document.organisation_id == user.organisation_id,
