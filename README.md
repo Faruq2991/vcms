@@ -1,6 +1,6 @@
 # VCMS — Vehicle Clearing Management System
 
-A cloud-first ERP for Nigerian port clearing agents. Tracks vehicle imports from arrival through customs clearance to final delivery.
+A cloud-first ERP for Nigerian port clearing agents. Tracks vehicle and container imports from arrival through customs clearance to final delivery.
 
 ## Quick Start (Docker)
 
@@ -140,7 +140,7 @@ Every account belongs to an **organisation**. Signing up as an individual create
 | OWNER | Everything in their organisation, including team, invites and webhooks |
 | MANAGER | Shipments, documents, costs, payments, deletes |
 | STAFF | Add/update shipments, upload documents, view everything else |
-| PLATFORM_ADMIN | Service operator (seeded from `.env`). Manages plans, subscriptions, trials and seats, and can suspend organisations. Belongs to no organisation and sees only **counts** of vehicles, never a customer's vehicles, documents, clients or payments |
+| PLATFORM_ADMIN | Service operator (seeded from `.env`). Manages plans, subscriptions, trials and seats, and can suspend organisations. Belongs to no organisation and sees only **counts** of shipments, never a customer's shipments, documents, clients or payments |
 
 Account endpoints: `POST /api/auth/signup`, `POST /api/auth/accept-invite`, `/api/team/*` and `/api/billing/*` (owner), `/api/platform/*` (platform admin).
 
