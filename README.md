@@ -85,6 +85,7 @@ POST   /api/shipments          { port, terminal, client_name, vehicles: [...], c
 GET    /api/shipments/:id
 PATCH  /api/shipments/:id      send only what changes
 POST   /api/shipments/:id/stage  { stage, reason }   reason is required when moving back
+PUT    /api/shipments/:id/assignee  { user_id }   (owner or manager; null for nobody)
 DELETE /api/shipments/:id      (owner or manager)
 GET    /api/reference/ports    ports with their terminals and bonded terminals
 ```
@@ -142,7 +143,7 @@ Every account belongs to an **organisation**. Signing up as an individual create
 |------|--------|
 | OWNER | Everything in their organisation, including team, invites and webhooks |
 | MANAGER | Shipments, documents, costs, payments, deletes |
-| STAFF | Add/update shipments, upload documents, view everything else |
+| STAFF | Works only on the shipments assigned to them: updates, moves stages, uploads documents. Any shipment they add is theirs |
 | PLATFORM_ADMIN | Service operator (seeded from `.env`). Manages plans, subscriptions, trials and seats, and can suspend organisations. Belongs to no organisation and sees only **counts** of shipments, never a customer's shipments, documents, clients or payments |
 
 Account endpoints: `POST /api/auth/signup`, `POST /api/auth/accept-invite`, `/api/team/*` and `/api/billing/*` (owner), `/api/platform/*` (platform admin).

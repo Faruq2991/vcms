@@ -3,7 +3,8 @@ import { Link as RouterLink, useParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Alert, Box, Button, CircularProgress, Link, Tab, Tabs, Typography } from '@mui/material';
 import { api } from '../services/api';
-import { useReadOnly } from '../hooks/useAuth';
+import { useAuth, useReadOnly } from '../hooks/useAuth';
+import AssigneeField from '../components/AssigneeField';
 import type { Shipment, Vehicle } from '../types';
 import { STAGES, howLong } from '../shipments';
 import StageProgress from '../components/StageProgress';
@@ -31,6 +32,7 @@ function Car({ v }: { v: Vehicle }) {
 export default function ShipmentDetailPage() {
   const { id } = useParams();
   const readOnly = useReadOnly();
+  const staff = useAuth().user?.role === 'staff';
   const [tab, setTab] = useState(0);
   const { data: s, isLoading, error } = useQuery<Shipment>({ queryKey: ['shipment', id], queryFn: () => api.get(`/shipments/${id}`).then((r) => r.data) });
   if (isLoading) return <Box display="flex" justifyContent="center" mt={8}><CircularProgress /></Box>;
@@ -44,7 +46,10 @@ export default function ShipmentDetailPage() {
           <Typography variant="h4" component="h1" sx={{ overflowWrap: 'anywhere' }}>{s.title}</Typography>
           <Typography color="text.secondary">For {s.client_name}</Typography>
         </Box>
-        {!readOnly && <Button variant="outlined" component={RouterLink} to={`/shipments/${s.id}/edit`}>Edit details</Button>}
+        <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center', flexWrap: 'wrap' }}>
+          {!staff && !readOnly ? <AssigneeField shipment={s} /> : !staff && <Typography variant="body2" color="text.secondary">Assigned to {s.assigned_to_name ?? 'nobody yet'}</Typography>}
+          {!readOnly && <Button variant="outlined" component={RouterLink} to={`/shipments/${s.id}/edit`}>Edit details</Button>}
+        </Box>
       </Box>
       <StageProgress shipment={s} />
 

@@ -51,7 +51,7 @@ export default function GuidePage() {
         <Box component="ul" sx={list}>
           <li><b>Owner:</b> does everything, including the team, billing and webhooks. One per organisation.</li>
           <li><b>Manager:</b> runs shipments, documents, costs and payments.</li>
-          <li><b>Staff:</b> adds and updates shipments and uploads documents.</li>
+          <li><b>Staff:</b> works only on the shipments assigned to them, and uploads documents.</li>
         </Box>
       </Panel>
     </Box>

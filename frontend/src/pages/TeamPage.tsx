@@ -137,7 +137,7 @@ export default function TeamPage() {
                 onChange={(e) => setEmail(e.target.value)} />
               <Select fullWidth value={role} onChange={(e) => setRole(e.target.value as 'manager' | 'staff')}>
                 <MenuItem value="manager">Manager — runs shipments, records payments</MenuItem>
-                <MenuItem value="staff">Staff — adds shipments, uploads documents</MenuItem>
+                <MenuItem value="staff">Staff — works only on the jobs assigned to them</MenuItem>
               </Select>
             </>
           )}

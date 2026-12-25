@@ -116,6 +116,7 @@ class ShipmentIn(BaseModel):
 class ShipmentCreate(ShipmentIn):
     """`stage` is where the job already stands. By default a container starts at PAAR and a vehicle at arrival."""
     stage: Optional[ShipmentStage] = None
+    assigned_to_id: Optional[int] = None  # owners and managers only; staff always get their own
 
     @model_validator(mode="after")
     def stage_fits(self):
@@ -129,6 +130,10 @@ class ShipmentCreate(ShipmentIn):
 class StageIn(BaseModel):
     stage: ShipmentStage
     reason: optional(text(500)) = None  # required when moving back
+
+
+class AssignIn(BaseModel):
+    user_id: Optional[int]  # null leaves it unassigned
 
 
 class StageChangeOut(BaseModel):
@@ -159,6 +164,8 @@ class ShipmentListOut(BaseModel):
     stage: ShipmentStage
     stage_changed_at: datetime
     is_stuck: bool
+    assigned_to_id: Optional[int] = None
+    assigned_to_name: Optional[str] = None
     client_name: str
     port: str
     terminal: Optional[str] = None

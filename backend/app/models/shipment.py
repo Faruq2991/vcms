@@ -52,6 +52,9 @@ class Shipment(Base):
     stage = Column(STAGE_COLUMN, nullable=False, default=ShipmentStage.ARRIVED, index=True)
     stage_changed_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
+    # Who is working on it. Staff see only the shipments assigned to them.
+    assigned_to_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), index=True)
+
     client_name = Column(String(255), nullable=False)
     client_phone = Column(String(30))
     client_email = Column(String(255))
@@ -63,6 +66,7 @@ class Shipment(Base):
     # vehicles = every car in the shipment, whether loose or inside a container
     vehicles = relationship("Vehicle", back_populates="shipment", cascade="all, delete-orphan", order_by="Vehicle.id")
     containers = relationship("Container", back_populates="shipment", cascade="all, delete-orphan", order_by="Container.id")
+    assigned_to = relationship("User")
     history = relationship("StageChange", back_populates="shipment", cascade="all, delete-orphan", order_by="StageChange.id.desc()")
     documents = relationship("Document", back_populates="shipment", cascade="all, delete-orphan")
     financials = relationship("Financials", back_populates="shipment", uselist=False, cascade="all, delete-orphan")
@@ -88,6 +92,10 @@ class Shipment(Base):
             Shipment.stage != ShipmentStage.PICKED_UP, Shipment.stage_changed_at <= cutoff,
             or_(Shipment.stage != ShipmentStage.PAAR_APPROVED, Shipment.arrival_date.is_(None), Shipment.arrival_date <= cutoff.date()),
         )
+
+    @property
+    def assigned_to_name(self):
+        return self.assigned_to.full_name if self.assigned_to else None
 
     @property
     def loose_vehicles(self) -> list:

@@ -3,7 +3,8 @@ import { Link as RouterLink, Navigate, useNavigate, useParams } from 'react-rout
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Autocomplete, Box, Button, ButtonBase, CircularProgress, MenuItem, TextField, Typography } from '@mui/material';
 import { api } from '../services/api';
-import { useReadOnly } from '../hooks/useAuth';
+import { useAuth, useReadOnly } from '../hooks/useAuth';
+import { useAssignees } from '../components/AssigneeField';
 import type { Port, Shipment, Stage, Vehicle } from '../types';
 import { STAGES, cleanContainer, cleanVin, containerProblem, stagesFor, vinProblem } from '../shipments';
 import { Panel, errorText } from '../components/platform/shared';
@@ -81,6 +82,9 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
     expected_delivery: existing?.expected_delivery ?? '', client_name: existing?.client_name ?? '', client_phone: existing?.client_phone ?? '',
     client_email: existing?.client_email ?? '', notes: existing?.notes ?? '', paar_number: existing?.paar_number ?? '',
   });
+  const staff = useAuth().user?.role === 'staff';
+  const assignees = useAssignees();
+  const [assignee, setAssignee] = useState('');
   const [chosenStage, setChosenStage] = useState<Stage | ''>('');
   const [problem, setProblem] = useState('');
   const stageOptions = stagesFor(boxes.length > 0);
@@ -93,7 +97,7 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
   const save = useMutation({
     mutationFn: () => {
       const body = { ...f, vehicles: cars.map(carBody), containers: boxes.map((b) => ({ number: b.number, size: b.size, cargo_description: b.cargo, vehicles: b.cars.map(carBody) })) };
-      return existing ? api.patch<Shipment>(`/shipments/${existing.id}`, body) : api.post<Shipment>('/shipments', { ...body, stage });
+      return existing ? api.patch<Shipment>(`/shipments/${existing.id}`, body) : api.post<Shipment>('/shipments', { ...body, stage, assigned_to_id: assignee ? Number(assignee) : null });
     },
     onSuccess: (r) => {
       for (const key of ['shipments', 'dashboard', 'ports']) qc.invalidateQueries({ queryKey: [key] });
@@ -151,6 +155,11 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
           <Box sx={two}>
             {!existing && <TextField select margin="dense" label="Current stage" value={stage} onChange={(e) => setChosenStage(e.target.value as Stage)} helperText={STAGES[stage].meaning}>
               {stageOptions.map((s) => <MenuItem key={s} value={s}>{STAGES[s].label}</MenuItem>)}
+            </TextField>}
+            {!existing && !staff && <TextField select margin="dense" label="Assigned to" value={assignee} onChange={(e) => setAssignee(e.target.value)} helperText="Staff only see the jobs assigned to them"
+              InputLabelProps={{ shrink: true }} SelectProps={{ displayEmpty: true }}>
+              <MenuItem value="">Nobody yet</MenuItem>
+              {assignees.data?.map((a) => <MenuItem key={a.id} value={String(a.id)}>{a.full_name}</MenuItem>)}
             </TextField>}
             {boxes.length > 0 && field('paar_number', 'PAAR number', { inputProps: { maxLength: 50 }, helperText: 'Add it once the PAAR is issued' })}
           </Box>

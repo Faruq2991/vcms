@@ -11,11 +11,12 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request,
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.core.security import current_member, ensure_writable, get_client_ip, require_owner
+from app.core.security import require_manager, ensure_writable, get_client_ip, require_owner
 from app.database import get_db
 from app.models.organisation import Invite, Organisation
+from app.models.shipment import Shipment, ShipmentStage
 from app.models.user import User, UserRole
-from app.schemas.user import InviteCreate, InviteCreated, InviteOut, MemberUpdate, UserOut
+from app.schemas.user import AssigneeOut, InviteCreate, InviteCreated, InviteOut, MemberUpdate, UserOut
 from app.services.audit_service import log_action
 from app.services.email_service import invite_message, notice_message, send_email
 from app.services.team import seats_used
@@ -28,8 +29,15 @@ settings = get_settings()
 
 
 @router.get("/members", response_model=List[UserOut])
-def list_members(db: Session = Depends(get_db), user: User = Depends(current_member)):
+def list_members(db: Session = Depends(get_db), user: User = Depends(require_owner)):
     return db.query(User).filter(User.organisation_id == user.organisation_id).order_by(User.created_at).all()
+
+
+@router.get("/assignees", response_model=List[AssigneeOut])
+def list_assignees(db: Session = Depends(get_db), user: User = Depends(require_manager)):
+    """Names to choose from when assigning a job."""
+    return db.query(User).filter(
+        User.organisation_id == user.organisation_id, User.is_active.is_(True)).order_by(User.full_name).all()
 
 
 @router.get("/invites", response_model=List[InviteOut])
@@ -108,6 +116,11 @@ def update_member(
                 raise HTTPException(status_code=status.HTTP_402_PAYMENT_REQUIRED, detail="Seat limit reached")
         changes["is_active"] = {"from": member.is_active, "to": payload.is_active}
         member.is_active = payload.is_active
+        if not payload.is_active:  # their open jobs go back to be handed out again
+            freed = db.query(Shipment).filter(
+                Shipment.organisation_id == user.organisation_id, Shipment.assigned_to_id == member.id,
+                Shipment.stage != ShipmentStage.PICKED_UP).update({"assigned_to_id": None})
+            changes["shipments_unassigned"] = freed
     if changes:
         log_action(db, "team.member_updated", "user", entity_id=member.id, user=user,
                    ip_address=get_client_ip(request), changes=changes)

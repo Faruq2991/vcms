@@ -116,6 +116,14 @@ class UserOut(BaseModel):
     organisation: Optional[OrganisationOut] = None
 
 
+class AssigneeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int
+    full_name: str
+    role: UserRole
+
+
 class TokenOut(BaseModel):
     access_token: str
     refresh_token: str

@@ -1,6 +1,6 @@
 """
 Shipments — vehicles on their own, containers with vehicles and/or other cargo, or both.
-All queries are scoped to the caller's organisation. Staff+ create/update; managers+ delete.
+Staff work on the shipments assigned to them; owners and managers see all, assign and delete.
 """
 from datetime import datetime, timezone
 from typing import List, Optional
@@ -9,18 +9,18 @@ from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, R
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
 from sqlalchemy.exc import IntegrityError
-from sqlalchemy.orm import Session, selectinload
+from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.security import current_member, get_client_ip, require_manager, writes_need_live_plan
-from app.core.tenancy import get_owned
+from app.core.tenancy import get_owned, visible_shipments
 from app.database import get_db
 from app.models.financials import Financials
 from app.models.shipment import PAAR_STAGES, STAGES, Container, Shipment, ShipmentStage, StageChange, Vehicle
-from app.models.user import User
+from app.models.user import User, UserRole
 from app.models.webhook import WebhookEvent
 from app.reference.ports import PORT_NAMES
 from app.schemas.shipment import (
-    ContainerOut, ShipmentCreate, ShipmentIn, ShipmentListOut, ShipmentOut, ShipmentUpdate, StageIn, VehicleOut,
+    AssignIn, ContainerOut, ShipmentCreate, ShipmentIn, ShipmentListOut, ShipmentOut, ShipmentUpdate, StageIn, VehicleOut,
 )
 from app.services.audit_service import log_action
 from app.services.webhook_service import dispatch_event, shipment_ref
@@ -43,6 +43,13 @@ def _check_vins(db: Session, org_id: int, data: ShipmentIn, shipment_id: Optiona
         Vehicle.shipment_id != (shipment_id or 0)).first()
     if taken:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=f"VIN {taken.vin} is already on another shipment")
+
+
+def _check_assignee(db: Session, org_id: int, user_id: int) -> User:
+    member = db.query(User).filter(User.id == user_id, User.organisation_id == org_id, User.is_active.is_(True)).first()
+    if member is None:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Choose an active member of your team")
+    return member
 
 
 def _apply(shipment: Shipment, data: ShipmentIn) -> None:
@@ -89,6 +96,7 @@ def _plain(value):
 def list_shipments(
     stage: Optional[ShipmentStage] = None,
     stuck: bool = Query(False, description="Only shipments that have been in one stage too long, longest first"),
+    assigned_to: Optional[int] = Query(None, description="A team member's id, or 0 for shipments assigned to nobody"),
     search: Optional[str] = Query(None, max_length=100, description="VIN, make, model, client, BL or container number"),
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
@@ -96,9 +104,12 @@ def list_shipments(
     user: User = Depends(current_member),
 ):
     q = db.query(Shipment).options(
-        selectinload(Shipment.vehicles), selectinload(Shipment.containers)).filter(Shipment.organisation_id == user.organisation_id)
+        selectinload(Shipment.vehicles), selectinload(Shipment.containers),
+        joinedload(Shipment.assigned_to)).filter(visible_shipments(user))
     if stage:
         q = q.filter(Shipment.stage == stage)
+    if assigned_to is not None:
+        q = q.filter(Shipment.assigned_to_id == (assigned_to or None))
     if stuck:
         q = q.filter(Shipment.stuck_filter())
     if search and search.strip():
@@ -121,8 +132,12 @@ def create_shipment(
     org_id = user.organisation_id
     _check_port(payload.port)
     _check_vins(db, org_id, payload)
+    if user.role == UserRole.STAFF:
+        assignee = user.id  # otherwise they couldn't see what they just added
+    else:
+        assignee = _check_assignee(db, org_id, payload.assigned_to_id).id if payload.assigned_to_id else None
     now = datetime.now(timezone.utc)
-    shipment = Shipment(organisation_id=org_id, stage=payload.stage, stage_changed_at=now)
+    shipment = Shipment(organisation_id=org_id, assigned_to_id=assignee, stage=payload.stage, stage_changed_at=now)
     shipment.history = [StageChange(organisation_id=org_id, to_stage=payload.stage, changed_by_id=user.id, changed_at=now)]
     _apply(shipment, payload)
     db.add(shipment)
@@ -218,6 +233,25 @@ def move_stage(
     if new == ShipmentStage.PICKED_UP:
         background_tasks.add_task(dispatch_event, user.organisation_id, WebhookEvent.SHIPMENT_PICKED_UP,
                                   {**ref, "client_name": shipment.client_name})
+    return shipment
+
+
+@router.put("/{shipment_id}/assignee", response_model=ShipmentOut)
+def assign_shipment(
+    shipment_id: int, payload: AssignIn, request: Request,
+    db: Session = Depends(get_db), user: User = Depends(require_manager),
+):
+    """Give the job to someone. A staff member who had it stops seeing it immediately."""
+    shipment = get_owned(db, Shipment, shipment_id, user, "Shipment")
+    member = _check_assignee(db, user.organisation_id, payload.user_id) if payload.user_id is not None else None
+    before = shipment.assigned_to_name
+    if shipment.assigned_to_id != payload.user_id:
+        shipment.assigned_to_id = payload.user_id
+        log_action(db, "shipment.assigned", "shipment", entity_id=shipment.id, shipment_id=shipment.id, user=user,
+                   ip_address=get_client_ip(request),
+                   changes={"assigned_to": {"from": before, "to": member.full_name if member else None}})
+        db.commit()
+        db.refresh(shipment)
     return shipment
 
 
