@@ -58,7 +58,8 @@ def test_organisations_cannot_see_each_other(client):
     assert client.get("/api/shipments", headers=b).json() == []
     for method, path, kw in [
         ("get", f"/api/shipments/{vid}", {}),
-        ("patch", f"/api/shipments/{vid}", {"json": {"status": "cleared"}}),
+        ("patch", f"/api/shipments/{vid}", {"json": {"notes": "x"}}),
+        ("post", f"/api/shipments/{vid}/stage", {"json": {"stage": "released"}}),
         ("delete", f"/api/shipments/{vid}", {}),
         ("get", f"/api/shipments/{vid}/documents", {}),
         ("get", f"/api/shipments/{vid}/documents/{did}/download", {}),
@@ -75,7 +76,7 @@ def test_organisations_cannot_see_each_other(client):
     assert client.get("/api/dashboard", headers=a).json()["financials"]["total_paid"] == 500
     # Same VIN is fine in a different organisation, and A's data is untouched.
     assert client.post("/api/shipments", json=shipment_payload(), headers=b).status_code == 201
-    assert client.get(f"/api/shipments/{vid}", headers=a).json()["status"] == "arrived"
+    assert client.get(f"/api/shipments/{vid}", headers=a).json()["stage"] == "arrived"
 
 
 def test_roles(client):
@@ -84,7 +85,7 @@ def test_roles(client):
     staff = invite_and_join(client, owner, "s@a.example.com", "staff")
     vid = client.post("/api/shipments", json=shipment_payload(), headers=staff).json()["id"]
 
-    assert client.patch(f"/api/shipments/{vid}", json={"status": "cleared"}, headers=staff).status_code == 200
+    assert client.post(f"/api/shipments/{vid}/stage", json={"stage": "duty_paid"}, headers=staff).status_code == 200
     # staff: no money, no delete, no team admin, no webhooks
     assert client.post(f"/api/shipments/{vid}/financials/payments", json={"amount": "1"}, headers=staff).status_code == 403
     assert client.patch(f"/api/shipments/{vid}/financials", json={"customs_duty": "1"}, headers=staff).status_code == 403

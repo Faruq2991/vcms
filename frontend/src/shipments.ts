@@ -1,14 +1,29 @@
-import type { ShipmentStatus } from './types';
+import type { Shipment, Stage } from './types';
 
-export const SHIPMENT_STATUS: Record<ShipmentStatus, { label: string; color: string }> = {
-  arrived: { label: 'Arrived', color: '#1565C0' },
-  under_inspection: { label: 'Under inspection', color: '#B45309' },
-  customs_hold: { label: 'Customs hold', color: '#B42318' },
-  cleared: { label: 'Cleared', color: '#1B7F4B' },
-  released: { label: 'Released', color: '#1B7F4B' },
-  delivered: { label: 'Delivered', color: '#526272' },
+export const STAGES: Record<Stage, { label: string; meaning: string }> = {
+  paar_applied: { label: 'PAAR applied', meaning: 'Contents listed and the PAAR requested' },
+  paar_approved: { label: 'PAAR approved', meaning: 'PAAR issued' },
+  arrived: { label: 'Arrived', meaning: 'The cargo has landed' },
+  duty_paid: { label: 'Duty paid', meaning: 'Customs duty has been paid' },
+  examination: { label: 'Examination', meaning: 'Waiting for or going through customs examination' },
+  released: { label: 'Released', meaning: 'Customs has released the cargo' },
+  picked_up: { label: 'Picked up', meaning: 'The cargo has left the port' },
 };
-export const STATUS_ORDER = Object.keys(SHIPMENT_STATUS) as ShipmentStatus[];
+export const STAGE_ORDER = Object.keys(STAGES) as Stage[];
+export const isPaar = (s: Stage) => s === 'paar_applied' || s === 'paar_approved';
+
+/** PAAR applies only when there is a container. */
+export const stagesFor = (hasContainer: boolean) => STAGE_ORDER.filter((s) => hasContainer || !isPaar(s));
+export const nextStage = (s: Shipment): Stage | undefined => STAGE_ORDER[STAGE_ORDER.indexOf(s.stage) + 1];
+
+/** "less than an hour", "5 hours", "3 days" */
+export function howLong(from: string, to: string | number = Date.now()): string {
+  const hours = Math.floor((new Date(to).getTime() - new Date(from).getTime()) / 3_600_000);
+  if (hours < 1) return 'less than an hour';
+  if (hours < 24) return `${hours} hour${hours === 1 ? '' : 's'}`;
+  const days = Math.floor(hours / 24);
+  return `${days} day${days === 1 ? '' : 's'}`;
+}
 
 export const cleanVin = (v: string) => v.toUpperCase().replace(/\s/g, '');
 export const cleanContainer = (v: string) => v.toUpperCase().replace(/[\s\-/]/g, '');

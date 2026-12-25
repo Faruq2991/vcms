@@ -4,7 +4,7 @@ from typing import Annotated, List, Literal, Optional
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, StringConstraints, field_validator, model_validator
 
-from app.models.shipment import ShipmentStatus
+from app.models.shipment import PAAR_STAGES, ShipmentStage
 
 MAX_ITEMS = 50
 MAX_VEHICLES_PER_CONTAINER = 10  # four is the usual limit; racked containers can carry a few more
@@ -86,6 +86,7 @@ class ShipmentIn(BaseModel):
     bl_number: optional(text(100)) = None
     arrival_date: optional(date) = None
     expected_delivery: optional(date) = None
+    paar_number: optional(text(50)) = None
     vehicles: List[VehicleIn] = Field(default_factory=list, max_length=MAX_ITEMS)
     containers: List[ContainerIn] = Field(default_factory=list, max_length=MAX_ITEMS)
     client_name: text(255)
@@ -107,17 +108,46 @@ class ShipmentIn(BaseModel):
             raise ValueError("The same VIN is entered twice")
         if len(set(numbers)) != len(numbers):
             raise ValueError("The same container number is entered twice")
+        if not self.containers:
+            self.paar_number = None  # PAAR applies only to containers
         return self
+
+
+class ShipmentCreate(ShipmentIn):
+    """`stage` is where the job already stands. By default a container starts at PAAR and a vehicle at arrival."""
+    stage: Optional[ShipmentStage] = None
+
+    @model_validator(mode="after")
+    def stage_fits(self):
+        if self.stage is None:
+            self.stage = ShipmentStage.PAAR_APPLIED if self.containers else ShipmentStage.ARRIVED
+        elif self.stage in PAAR_STAGES and not self.containers:
+            raise ValueError("PAAR stages apply only to containers")
+        return self
+
+
+class StageIn(BaseModel):
+    stage: ShipmentStage
+    reason: optional(text(500)) = None  # required when moving back
+
+
+class StageChangeOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    from_stage: Optional[ShipmentStage] = None
+    to_stage: ShipmentStage
+    reason: Optional[str] = None
+    by: Optional[str] = None
+    changed_at: datetime
 
 
 class ShipmentUpdate(BaseModel):
     """
     Send only what changes. `vehicles` and `containers`, when sent, are the complete new lists.
     The combined result is checked with the same rules as a new shipment.
+    To change the stage, use POST /shipments/{id}/stage.
     """
     model_config = ConfigDict(extra="allow")
-
-    status: Optional[ShipmentStatus] = None
 
 
 class ShipmentListOut(BaseModel):
@@ -126,8 +156,9 @@ class ShipmentListOut(BaseModel):
     id: int
     title: str
     contents: str
-    status: ShipmentStatus
-    status_changed_at: datetime
+    stage: ShipmentStage
+    stage_changed_at: datetime
+    is_stuck: bool
     client_name: str
     port: str
     terminal: Optional[str] = None
@@ -140,6 +171,8 @@ class ShipmentOut(ShipmentListOut):
     expected_delivery: Optional[date] = None
     loose_vehicles: List[VehicleOut] = Field(default=[], serialization_alias="vehicles")
     containers: List[ContainerOut] = []
+    paar_number: Optional[str] = None
+    history: List[StageChangeOut] = []
     client_phone: Optional[str] = None
     client_email: Optional[str] = None
     notes: Optional[str] = None

@@ -80,13 +80,16 @@ POST /api/auth/change-password
 A shipment is one job for one client. It holds vehicles that came on their own, containers
 (with vehicles and/or other cargo), or both.
 ```
-GET    /api/shipments          ?search=&status=&skip=&limit=
+GET    /api/shipments          ?search=&stage=&stuck=&skip=&limit=
 POST   /api/shipments          { port, terminal, client_name, vehicles: [...], containers: [{ number, size, cargo_description, vehicles: [...] }] }
 GET    /api/shipments/:id
-PATCH  /api/shipments/:id      send only what changes; status is changed here too
+PATCH  /api/shipments/:id      send only what changes
+POST   /api/shipments/:id/stage  { stage, reason }   reason is required when moving back
 DELETE /api/shipments/:id      (owner or manager)
 GET    /api/reference/ports    ports with their terminals and bonded terminals
 ```
+Stages, in order: `paar_applied`, `paar_approved`, `arrived`, `duty_paid`, `examination`, `released`, `picked_up`. The two PAAR stages apply only to shipments with a container. A shipment is flagged as stuck after `STUCK_AFTER_HOURS` (24) in one stage.
+
 The list of ports and terminals lives in `backend/app/reference/ports.py`.
 
 ### Documents
@@ -119,8 +122,8 @@ DELETE /api/webhooks/:id
 | Event | Trigger |
 |-------|---------|
 | `shipment.created` | New shipment added |
-| `shipment.status_changed` | Status updated |
-| `shipment.delivered` | Status set to `delivered` |
+| `shipment.stage_changed` | Moved to another stage |
+| `shipment.picked_up` | Cargo left the port |
 | `document.uploaded` | Document attached |
 | `payment.recorded` | Payment logged |
 

@@ -188,7 +188,8 @@ def test_account_is_view_only_once_time_runs_out(client):
     def writes():
         return [
             client.post("/api/shipments", json=shipment_payload("2HGCM82633A004352"), headers=staff),
-            client.patch(v, json={"status": "cleared"}, headers=staff),
+            client.patch(v, json={"notes": "x"}, headers=staff),
+            client.post(v + "/stage", json={"stage": "duty_paid"}, headers=staff),
             client.post(v + "/documents", headers=staff, data={"doc_type": "other"}, files=pdf()),
             client.patch(v + "/financials", json={"customs_duty": "5"}, headers=owner),
             client.post(v + "/financials/payments", json={"amount": "5"}, headers=owner),
@@ -197,7 +198,7 @@ def test_account_is_view_only_once_time_runs_out(client):
 
     for dates in ({"trial_ends_at": past}, {"trial_ends_at": past, "paid_until": past}):
         set_dates(oid, **dates)
-        assert [r.status_code for r in writes()] == [402] * 6
+        assert [r.status_code for r in writes()] == [402] * 7
         assert client.delete(v, headers=owner).status_code == 402
         assert client.delete(f"{v}/documents/{did}", headers=owner).status_code == 402
         for path in ("/api/shipments", v, v + "/documents", f"{v}/documents/{did}/download", v + "/financials", "/api/dashboard"):
@@ -214,4 +215,4 @@ def test_account_is_view_only_once_time_runs_out(client):
     # A payment opens it up again at once
     client.post(f"/api/platform/organisations/{oid}/payments", headers=admin, json={"plan_id": team, "months": 1, "amount_ngn": 1})
     assert client.patch(f"/api/team/members/{sid}", json={"is_active": True}, headers=owner).status_code == 200
-    assert [r.status_code for r in writes()] == [201, 200, 201, 200, 201, 201]
+    assert [r.status_code for r in writes()] == [201, 200, 200, 201, 200, 201, 201]

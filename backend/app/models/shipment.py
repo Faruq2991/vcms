@@ -1,24 +1,38 @@
 """
 Shipment — the core record: one job for one client. It holds vehicles that came
 on their own, containers (each with vehicles and/or other cargo), or both.
-Documents, costs, payments and status all belong to the shipment.
+Documents, costs, payments and the stage all belong to the shipment.
 """
 import enum
+from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import Column, Date, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
+from sqlalchemy import Column, Date, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint, and_, or_
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
+from app.config import get_settings
 from app.database import Base
+from app.models.organisation import as_utc
 
 
-class ShipmentStatus(str, enum.Enum):
+class ShipmentStage(str, enum.Enum):
+    """In working order. The two PAAR stages exist only for shipments with a container."""
+    PAAR_APPLIED = "paar_applied"
+    PAAR_APPROVED = "paar_approved"
     ARRIVED = "arrived"
-    UNDER_INSPECTION = "under_inspection"
-    CUSTOMS_HOLD = "customs_hold"
-    CLEARED = "cleared"      # customs done, waiting for release
+    DUTY_PAID = "duty_paid"
+    EXAMINATION = "examination"
     RELEASED = "released"
-    DELIVERED = "delivered"  # final
+    PICKED_UP = "picked_up"  # final
+
+
+STAGES = list(ShipmentStage)
+PAAR_STAGES = (ShipmentStage.PAAR_APPLIED, ShipmentStage.PAAR_APPROVED)
+STAGE_COLUMN = Enum(ShipmentStage, native_enum=False, length=20, values_callable=lambda e: [s.value for s in e])
+
+
+def stuck_cutoff() -> datetime:
+    return datetime.now(timezone.utc) - timedelta(hours=get_settings().STUCK_AFTER_HOURS)
 
 
 class Shipment(Base):
@@ -33,8 +47,10 @@ class Shipment(Base):
     arrival_date = Column(Date)
     expected_delivery = Column(Date)
 
-    status = Column(Enum(ShipmentStatus), nullable=False, default=ShipmentStatus.ARRIVED)
-    status_changed_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    paar_number = Column(String(50))  # containers only
+
+    stage = Column(STAGE_COLUMN, nullable=False, default=ShipmentStage.ARRIVED, index=True)
+    stage_changed_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
     client_name = Column(String(255), nullable=False)
     client_phone = Column(String(30))
@@ -47,9 +63,31 @@ class Shipment(Base):
     # vehicles = every car in the shipment, whether loose or inside a container
     vehicles = relationship("Vehicle", back_populates="shipment", cascade="all, delete-orphan", order_by="Vehicle.id")
     containers = relationship("Container", back_populates="shipment", cascade="all, delete-orphan", order_by="Container.id")
+    history = relationship("StageChange", back_populates="shipment", cascade="all, delete-orphan", order_by="StageChange.id.desc()")
     documents = relationship("Document", back_populates="shipment", cascade="all, delete-orphan")
     financials = relationship("Financials", back_populates="shipment", uselist=False, cascade="all, delete-orphan")
     audit_logs = relationship("AuditLog", back_populates="shipment", lazy="dynamic")
+
+    @property
+    def is_stuck(self) -> bool:
+        """
+        Too long in one stage. Two things are not "stuck": a finished shipment, and
+        a container whose PAAR is approved while its ship hasn't arrived yet.
+        """
+        cutoff = stuck_cutoff()
+        if self.stage == ShipmentStage.PICKED_UP or as_utc(self.stage_changed_at) > cutoff:
+            return False
+        waiting_for_ship = self.stage == ShipmentStage.PAAR_APPROVED and self.arrival_date and self.arrival_date > cutoff.date()
+        return not waiting_for_ship
+
+    @staticmethod
+    def stuck_filter():
+        """The same rule as is_stuck, for database queries."""
+        cutoff = stuck_cutoff()
+        return and_(
+            Shipment.stage != ShipmentStage.PICKED_UP, Shipment.stage_changed_at <= cutoff,
+            or_(Shipment.stage != ShipmentStage.PAAR_APPROVED, Shipment.arrival_date.is_(None), Shipment.arrival_date <= cutoff.date()),
+        )
 
     @property
     def loose_vehicles(self) -> list:
@@ -77,6 +115,27 @@ class Shipment(Base):
             return self.vehicles[0].vin
         parts = [v.name for v in self.vehicles] + [c.cargo_description for c in self.containers if c.cargo_description]
         return ", ".join(parts)
+
+
+class StageChange(Base):
+    """Every move between stages: who, when, from, to, and why when it went back. Never edited."""
+    __tablename__ = "stage_history"
+
+    id = Column(Integer, primary_key=True)
+    organisation_id = Column(Integer, ForeignKey("organisations.id", ondelete="CASCADE"), nullable=False, index=True)
+    shipment_id = Column(Integer, ForeignKey("shipments.id", ondelete="CASCADE"), nullable=False, index=True)
+    from_stage = Column(STAGE_COLUMN)
+    to_stage = Column(STAGE_COLUMN, nullable=False)
+    reason = Column(String(500))
+    changed_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"))
+    changed_at = Column(DateTime(timezone=True), nullable=False)
+
+    shipment = relationship("Shipment", back_populates="history")
+    changed_by = relationship("User")
+
+    @property
+    def by(self):
+        return self.changed_by.full_name if self.changed_by else None
 
 
 class Container(Base):

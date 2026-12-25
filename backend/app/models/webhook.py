@@ -10,10 +10,10 @@ from app.database import Base
 
 class WebhookEvent(str, enum.Enum):
     SHIPMENT_CREATED = "shipment.created"
-    SHIPMENT_STATUS_CHANGED = "shipment.status_changed"
+    SHIPMENT_STAGE_CHANGED = "shipment.stage_changed"
     DOCUMENT_UPLOADED = "document.uploaded"
     PAYMENT_RECORDED = "payment.recorded"
-    SHIPMENT_DELIVERED = "shipment.delivered"
+    SHIPMENT_PICKED_UP = "shipment.picked_up"
 
 
 class Webhook(Base):
