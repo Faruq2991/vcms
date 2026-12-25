@@ -52,7 +52,10 @@ const kobo = nairaFormat(2);
 /** Shows kobo only when there is some. */
 export const naira = (n: number) => (Number.isInteger(n) ? whole : kobo).format(n);
 
-export const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
+/** Works for timestamps and for plain dates ("2026-12-25"), which must not shift with the time zone. */
+export const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', {
+  day: 'numeric', month: 'short', year: 'numeric', ...(iso.length === 10 && { timeZone: 'UTC' }),
+});
 
 export const daysLeft = (iso: string) => Math.ceil((new Date(iso).getTime() - Date.now()) / 86_400_000);
 
@@ -79,7 +82,12 @@ export function errorText(err: unknown): string {
   if (isAxiosError(err)) {
     const d = err.response?.data?.detail;
     if (typeof d === 'string') return d;
-    if (Array.isArray(d) && d[0]?.msg) return `${d[0].loc?.at(-1) ?? 'Value'}: ${d[0].msg}`;
+    if (Array.isArray(d) && d[0]?.msg) {
+      const msg = String(d[0].msg);
+      if (msg.startsWith('Value error, ')) return msg.slice(13);
+      const field = String(d[0].loc?.at(-1) ?? 'value').replace(/_/g, ' ');
+      return `${field[0].toUpperCase()}${field.slice(1)}: ${msg[0].toLowerCase()}${msg.slice(1)}`;
+    }
     if (!err.response) return 'Could not reach the server. Check your connection and try again.';
   }
   return 'That did not go through. Try again.';

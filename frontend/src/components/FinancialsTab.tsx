@@ -80,17 +80,17 @@ function PaymentDialog({ balance, url, onClose, onSaved }: { balance: number; ur
   );
 }
 
-export default function FinancialsTab({ vehicleId }: { vehicleId: number }) {
+export default function FinancialsTab({ shipmentId }: { shipmentId: number }) {
   const qc = useQueryClient();
   const { user } = useAuth();
   const canEdit = !useReadOnly() && user?.role !== 'staff';
-  const url = `/vehicles/${vehicleId}/financials`;
+  const url = `/shipments/${shipmentId}/financials`;
   const [open, setOpen] = useState<'costs' | 'payment' | null>(null);
   const [voiding, setVoiding] = useState<number | null>(null);
 
-  const { data: fin, isLoading, error } = useQuery<Financials>({ queryKey: ['financials', vehicleId], queryFn: () => api.get(url).then((r) => r.data) });
+  const { data: fin, isLoading, error } = useQuery<Financials>({ queryKey: ['financials', shipmentId], queryFn: () => api.get(url).then((r) => r.data) });
   const saved = () => {
-    qc.invalidateQueries({ queryKey: ['financials', vehicleId] });
+    qc.invalidateQueries({ queryKey: ['financials', shipmentId] });
     qc.invalidateQueries({ queryKey: ['dashboard'] });
     setOpen(null);
     setVoiding(null);

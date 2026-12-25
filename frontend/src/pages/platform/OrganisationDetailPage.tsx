@@ -197,7 +197,7 @@ export default function OrganisationDetailPage() {
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>{org.seats_used} of {plural(org.total_seats, 'seat')} used</Typography>
                 <LinearProgress variant="determinate" value={Math.min(100, (org.seats_used / org.total_seats) * 100)} sx={{ height: 8, borderRadius: 1, my: 0.75 }} aria-label="Seats used" />
                 <Typography variant="body2" color="text.secondary">Pending invites count as seats.{org.extra_seats > 0 && ` Includes ${org.extra_seats} extra.`}</Typography>
-                <Typography variant="body2" sx={{ mt: 1.5 }}><b>{org.vehicles_this_month}</b> vehicles added this month, <b>{org.vehicles_total}</b> in total</Typography>
+                <Typography variant="body2" sx={{ mt: 1.5 }}><b>{org.shipments_this_month}</b> shipments added this month, <b>{org.shipments_total}</b> in total</Typography>
                 <Typography variant="body2" color="text.secondary">Joined {day(org.created_at)}. Active {ago(org.last_active_at)}.</Typography>
               </Box>
             </Box>

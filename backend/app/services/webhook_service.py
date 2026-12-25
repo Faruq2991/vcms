@@ -28,6 +28,14 @@ def sign_payload(secret: str, payload: bytes) -> str:
     return "sha256=" + hmac.new(secret.encode(), payload, hashlib.sha256).hexdigest()
 
 
+def shipment_ref(shipment) -> dict:
+    """What every event says about the shipment it concerns."""
+    return {
+        "shipment_id": shipment.id, "title": shipment.title,
+        "vins": [v.vin for v in shipment.vehicles], "containers": [c.number for c in shipment.containers],
+    }
+
+
 async def dispatch_event(organisation_id: int, event: WebhookEvent, data: Dict[str, Any]) -> None:
     db = SessionLocal()
     try:

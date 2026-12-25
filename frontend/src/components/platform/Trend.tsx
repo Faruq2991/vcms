@@ -6,7 +6,7 @@ const label = (m: string, style: 'short' | 'long') =>
 
 /** One measure over six months. Hover or focus a bar for its value; the table is for screen readers. */
 export function Trend({ title, data, field, format = (n) => n.toLocaleString() }: {
-  title: string; data: TrendMonth[]; field: 'signups' | 'vehicles' | 'revenue'; format?: (n: number) => string;
+  title: string; data: TrendMonth[]; field: 'signups' | 'shipments' | 'revenue'; format?: (n: number) => string;
 }) {
   const max = Math.max(...data.map((d) => d[field]), 1);
   const last = data[data.length - 1];

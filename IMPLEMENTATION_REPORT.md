@@ -323,3 +323,26 @@ Alembic now runs at startup behind a lock. A version 1.1 database is recognised 
 - A client payment recorded by mistake can be voided. It stops counting but stays in the list, and both actions are in the audit log.
 - The server now refuses negative, non-numeric and oversized amounts.
 - Migration `0003` adds `payment_records.voided_at`. It is applied at startup and keeps existing data.
+
+---
+
+# Addendum — Step 4: Shipments, containers, ports and terminals (December 25, 2026)
+
+## Why
+A record used to be one car, so a container had nowhere to go, and ports were free text that everyone spelled differently.
+
+## What changed
+- **The core record is a shipment.** It holds vehicles that came on their own, containers, or both, and as many of each as needed. A container holds vehicles, other cargo, or both. Documents, costs, payments and status belong to the shipment. This matches section 7 of the platform design document.
+- **Port and terminal lists.** Choosing a port shows its terminals and bonded terminals. 18 ports are listed: 8 seaports, 7 airports and 3 dry ports.
+- **Any other terminal can be typed in**, and is offered again to that organisation next time. There is no complete public list of bonded terminals (a July 2026 newspaper estimate was 70 to 80 in Lagos alone), so only names confirmed in a published source are built in. Sources are noted in `backend/app/reference/ports.py`.
+- **Shipments can be edited**, which wasn't possible before.
+- **Typing mistakes are caught**: VINs can't contain I, O or Q; container numbers must have the right shape, and a wrong check digit gives a warning.
+- Lists show more than the first 50 records, and search covers VIN, make, model, container, bill of lading and client.
+
+## Decisions
+- Up to 10 vehicles per container are accepted, with a reminder above the usual 4, because racked containers can carry more.
+- One client per shipment. If cars in one container belong to different clients and are billed separately, add one shipment per client with the same container number.
+- The API moved from `/api/vehicles` to `/api/shipments`, and webhook events from `vehicle.*` to `shipment.*`. Existing webhook subscriptions are converted.
+
+## Migration 0004
+The old vehicles table becomes shipments, so every document, cost and payment stays attached. Cars and container numbers move to their own tables, and ports typed as "PTML", "Five Star", "Apapa" and similar are matched to the new list. Anything unrecognised is kept as typed. Tested on a populated older database.

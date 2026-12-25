@@ -4,7 +4,7 @@ from datetime import datetime, timedelta, timezone
 
 from app.database import SessionLocal
 from app.models.organisation import Organisation
-from tests.conftest import invite_and_join, signup, vehicle_payload
+from tests.conftest import invite_and_join, signup, shipment_payload
 
 
 def admin_headers(client):
@@ -130,13 +130,13 @@ def test_extra_seats_and_plan_change_apply_everywhere(client):
 
 def test_platform_sees_counts_not_customer_records(client):
     owner, admin = signup(client, "o@a.example.com"), admin_headers(client)
-    client.post("/api/vehicles", json=vehicle_payload() | {"client_name": "Secret Client"}, headers=owner)
+    client.post("/api/shipments", json=shipment_payload() | {"client_name": "Secret Client"}, headers=owner)
     oid = org_id(client, owner)
     detail = client.get(f"/api/platform/organisations/{oid}", headers=admin).json()
-    assert detail["vehicles_total"] == 1
+    assert detail["shipments_total"] == 1
     everything = json.dumps([detail, client.get("/api/platform/overview", headers=admin).json(),
                              client.get("/api/platform/organisations", headers=admin).json()])
-    assert "Secret Client" not in everything and vehicle_payload()["vin"] not in everything
+    assert "Secret Client" not in everything and "1HGCM82633A004352" not in everything
 
 
 def test_actions_are_recorded(client):
@@ -179,15 +179,15 @@ def test_account_is_view_only_once_time_runs_out(client):
     staff = invite_and_join(client, owner, "s@a.example.com", "staff")
     oid, past = org_id(client, owner), datetime.now(timezone.utc) - timedelta(days=1)
     pdf = lambda: {"file": ("x.pdf", b"%PDF-1.4 x", "application/pdf")}
-    vid = client.post("/api/vehicles", json=vehicle_payload(), headers=owner).json()["id"]
-    v = f"/api/vehicles/{vid}"
+    vid = client.post("/api/shipments", json=shipment_payload(), headers=owner).json()["id"]
+    v = f"/api/shipments/{vid}"
     did = client.post(v + "/documents", headers=owner, data={"doc_type": "other"}, files=pdf()).json()["id"]
     invite = client.post("/api/team/invites", json={"email": "p@a.example.com", "role": "staff"}, headers=owner).json()["id"]
     sid = client.get("/api/auth/me", headers=staff).json()["id"]
 
     def writes():
         return [
-            client.post("/api/vehicles", json=vehicle_payload("2HGCM82633A004352"), headers=staff),
+            client.post("/api/shipments", json=shipment_payload("2HGCM82633A004352"), headers=staff),
             client.patch(v, json={"status": "cleared"}, headers=staff),
             client.post(v + "/documents", headers=staff, data={"doc_type": "other"}, files=pdf()),
             client.patch(v + "/financials", json={"customs_duty": "5"}, headers=owner),
@@ -200,7 +200,7 @@ def test_account_is_view_only_once_time_runs_out(client):
         assert [r.status_code for r in writes()] == [402] * 6
         assert client.delete(v, headers=owner).status_code == 402
         assert client.delete(f"{v}/documents/{did}", headers=owner).status_code == 402
-        for path in ("/api/vehicles", v, v + "/documents", f"{v}/documents/{did}/download", v + "/financials", "/api/dashboard"):
+        for path in ("/api/shipments", v, v + "/documents", f"{v}/documents/{did}/download", v + "/financials", "/api/dashboard"):
             assert client.get(path, headers=staff).status_code == 200, path
     assert client.get("/api/auth/me", headers=staff).json()["organisation"]["is_read_only"] is True
 

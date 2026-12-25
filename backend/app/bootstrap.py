@@ -13,7 +13,7 @@ from sqlalchemy import inspect, text
 from app.config import get_settings
 from app.core.security import hash_password
 from app.database import Base, SessionLocal, engine
-from app.models import audit_log, billing, document, financials, organisation, user, vehicle, webhook  # noqa: F401
+from app.models import audit_log, billing, document, financials, organisation, user, shipment, webhook  # noqa: F401
 from app.models.billing import Plan
 from app.models.user import User, UserRole
 
@@ -24,11 +24,11 @@ settings = get_settings()
 # until the platform manager sets real prices and publishes them.
 STARTER_PLANS = [
     dict(name="Solo", description="For one agent working alone", price_ngn=10_000, seat_limit=1,
-         features=["Unlimited vehicles", "Document storage", "Costs, payments and balances"]),
+         features=["Unlimited shipments", "Document storage", "Costs, payments and balances"]),
     dict(name="Team", description="For a small clearing company", price_ngn=35_000, seat_limit=5,
-         features=["Unlimited vehicles", "Document storage", "Costs, payments and balances", "Manager and staff roles"]),
+         features=["Unlimited shipments", "Document storage", "Costs, payments and balances", "Manager and staff roles"]),
     dict(name="Business", description="For a larger company with several desks", price_ngn=90_000, seat_limit=20,
-         features=["Unlimited vehicles", "Document storage", "Costs, payments and balances", "Manager and staff roles"]),
+         features=["Unlimited shipments", "Document storage", "Costs, payments and balances", "Manager and staff roles"]),
 ]
 
 

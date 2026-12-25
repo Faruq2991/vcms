@@ -2,7 +2,7 @@
 Platform management — for the operator of the service.
 
 Privacy rule: these endpoints return account and billing details plus COUNTS of
-vehicles. They never return a vehicle, document, client or customer payment.
+shipments. They never return a shipment, document, client or customer payment.
 """
 from datetime import datetime, timedelta, timezone
 from typing import List
@@ -19,7 +19,7 @@ from app.models.audit_log import AuditLog
 from app.models.billing import Plan, PlatformSetting, SubscriptionPayment, UpgradeRequest
 from app.models.organisation import Invite, Organisation, as_utc
 from app.models.user import User, UserRole
-from app.models.vehicle import Vehicle
+from app.models.shipment import Shipment
 from app.schemas.billing import (
     ExtendTrialIn, OrganisationUpdate, PaymentIn, PaymentOut, PlanAdminOut, PlanIn, PlatformSettings, UpgradeRequestOut,
 )
@@ -87,7 +87,7 @@ def overview(db: Session = Depends(get_db)):
     # Last six months, bucketed here so it works the same on every database.
     months = [_month_start(now) - relativedelta(months=n) for n in range(5, -1, -1)]
     since = months[0]
-    trend = {m.strftime("%Y-%m"): {"month": m.strftime("%Y-%m"), "signups": 0, "vehicles": 0, "revenue": 0.0} for m in months}
+    trend = {m.strftime("%Y-%m"): {"month": m.strftime("%Y-%m"), "signups": 0, "shipments": 0, "revenue": 0.0} for m in months}
 
     def add(when: datetime, field: str, value) -> None:
         bucket = trend.get(as_utc(when).astimezone(timezone.utc).strftime("%Y-%m"))
@@ -96,8 +96,8 @@ def overview(db: Session = Depends(get_db)):
 
     for (created,) in db.query(Organisation.created_at).filter(Organisation.created_at >= since):
         add(created, "signups", 1)
-    for (created,) in db.query(Vehicle.created_at).filter(Vehicle.created_at >= since):
-        add(created, "vehicles", 1)
+    for (created,) in db.query(Shipment.created_at).filter(Shipment.created_at >= since):
+        add(created, "shipments", 1)
     for paid_at, amount in db.query(SubscriptionPayment.paid_at, SubscriptionPayment.amount_ngn).filter(
             SubscriptionPayment.paid_at >= since, SubscriptionPayment.voided_at.is_(None)):
         add(paid_at, "revenue", float(amount))
@@ -128,7 +128,7 @@ def list_organisations(db: Session = Depends(get_db)):
 @router.get("/organisations/{org_id}")
 def get_organisation(org_id: int, db: Session = Depends(get_db)):
     org = _get_org(db, org_id)
-    vehicles = db.query(func.count(Vehicle.id)).filter(Vehicle.organisation_id == org_id)
+    shipments = db.query(func.count(Shipment.id)).filter(Shipment.organisation_id == org_id)
     history = (db.query(AuditLog).filter(AuditLog.organisation_id == org_id, AuditLog.action.like("platform.%"))
                .order_by(AuditLog.id.desc()).limit(50).all())
     latest = valid_payments(db, org_id).first()
@@ -138,8 +138,8 @@ def get_organisation(org_id: int, db: Session = Depends(get_db)):
         **_summaries(db, [org])[0],
         "plan_features": org.plan.features if org.plan else [],
         "plan_price_ngn": float(org.plan.price_ngn) if org.plan else None,
-        "vehicles_total": vehicles.scalar(),
-        "vehicles_this_month": vehicles.filter(Vehicle.created_at >= _month_start(_now())).scalar(),
+        "shipments_total": shipments.scalar(),
+        "shipments_this_month": shipments.filter(Shipment.created_at >= _month_start(_now())).scalar(),
         "members": [{"id": u.id, "full_name": u.full_name, "email": u.email, "role": u.role.value,
                      "is_active": u.is_active, "last_active_at": u.last_active_at}
                     for u in db.query(User).filter(User.organisation_id == org_id).order_by(User.created_at)],

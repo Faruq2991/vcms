@@ -8,7 +8,7 @@ from app.database import get_db
 from app.models.audit_log import AuditLog
 from app.models.financials import Financials, PaymentRecord
 from app.models.user import User
-from app.models.vehicle import Vehicle, VehicleStatus
+from app.models.shipment import Shipment, ShipmentStatus
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -18,11 +18,11 @@ def get_dashboard(db: Session = Depends(get_db), user: User = Depends(current_me
     org = user.organisation_id
 
     status_counts = dict(
-        db.query(Vehicle.status, func.count(Vehicle.id))
-        .filter(Vehicle.organisation_id == org).group_by(Vehicle.status).all()
+        db.query(Shipment.status, func.count(Shipment.id))
+        .filter(Shipment.organisation_id == org).group_by(Shipment.status).all()
     )
     total = sum(status_counts.values())
-    active = total - status_counts.get(VehicleStatus.DELIVERED, 0)
+    active = total - status_counts.get(ShipmentStatus.DELIVERED, 0)
 
     billed = db.query(func.sum(
         Financials.customs_duty + Financials.clearing_fee + Financials.port_charges
@@ -35,12 +35,12 @@ def get_dashboard(db: Session = Depends(get_db), user: User = Depends(current_me
               .order_by(AuditLog.created_at.desc()).limit(10).all())
 
     return {
-        "vehicles": {"total": total, "active": active,
+        "shipments": {"total": total, "active": active,
                      "by_status": {k.value: v for k, v in status_counts.items()}},
         "financials": {"total_billed": float(billed), "total_paid": float(paid),
                        "outstanding": float(billed) - float(paid)},
         "recent_activity": [
-            {"id": l.id, "action": l.action, "entity_type": l.entity_type, "vehicle_id": l.vehicle_id,
+            {"id": l.id, "action": l.action, "entity_type": l.entity_type, "shipment_id": l.shipment_id,
              "created_at": l.created_at.isoformat() if l.created_at else None}
             for l in recent
         ],

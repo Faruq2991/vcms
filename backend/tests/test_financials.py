@@ -1,9 +1,9 @@
 """Costs, payments and balances on a shipment."""
-from tests.conftest import invite_and_join, signup, vehicle_payload
+from tests.conftest import invite_and_join, signup, shipment_payload
 
 
 def new_financials(client, h):
-    return f"/api/vehicles/{client.post('/api/vehicles', json=vehicle_payload(), headers=h).json()['id']}/financials"
+    return f"/api/shipments/{client.post('/api/shipments', json=shipment_payload(), headers=h).json()['id']}/financials"
 
 
 def test_costs_payments_and_balance(client):

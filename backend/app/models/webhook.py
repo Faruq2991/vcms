@@ -9,11 +9,11 @@ from app.database import Base
 
 
 class WebhookEvent(str, enum.Enum):
-    VEHICLE_CREATED = "vehicle.created"
-    VEHICLE_STATUS_CHANGED = "vehicle.status_changed"
+    SHIPMENT_CREATED = "shipment.created"
+    SHIPMENT_STATUS_CHANGED = "shipment.status_changed"
     DOCUMENT_UPLOADED = "document.uploaded"
     PAYMENT_RECORDED = "payment.recorded"
-    VEHICLE_DELIVERED = "vehicle.delivered"
+    SHIPMENT_DELIVERED = "shipment.delivered"
 
 
 class Webhook(Base):
