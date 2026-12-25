@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
-from app.api.routers import auth, billing, dashboard, documents, financials, platform, reference, shipments, team, webhooks
+from app.api.routers import auth, billing, dashboard, documents, financials, issues, platform, reference, shipments, team, webhooks
 from app.config import get_settings
 from app.core.limiter import limiter
 from app.bootstrap import init_database
@@ -51,7 +51,7 @@ else:
     )
 
 API_PREFIX = "/api"
-for r in (auth, team, reference, shipments, documents, financials, webhooks, dashboard, billing, platform):
+for r in (auth, team, reference, shipments, documents, financials, issues, webhooks, dashboard, billing, platform):
     app.include_router(r.router, prefix=API_PREFIX)
 
 

@@ -80,7 +80,7 @@ POST /api/auth/change-password
 A shipment is one job for one client. It holds vehicles that came on their own, containers
 (with vehicles and/or other cargo), or both.
 ```
-GET    /api/shipments          ?search=&stage=&stuck=&skip=&limit=
+GET    /api/shipments          ?search=&stage=&stuck=&issues=&assigned_to=&skip=&limit=
 POST   /api/shipments          { port, terminal, client_name, vehicles: [...], containers: [{ number, size, cargo_description, vehicles: [...] }] }
 GET    /api/shipments/:id
 PATCH  /api/shipments/:id      send only what changes
@@ -90,6 +90,16 @@ DELETE /api/shipments/:id      (owner or manager)
 GET    /api/reference/ports    ports with their terminals and bonded terminals
 ```
 Stages, in order: `paar_applied`, `paar_approved`, `arrived`, `duty_paid`, `examination`, `released`, `picked_up`. The two PAAR stages apply only to shipments with a container. A shipment is flagged as stuck after `STUCK_AFTER_HOURS` (24) in one stage.
+
+Issues on a shipment:
+```
+GET    /api/shipments/:id/issues
+POST   /api/shipments/:id/issues                   { type, notes, handler_id, opened_at }
+PATCH  /api/shipments/:id/issues/:issueId
+POST   /api/shipments/:id/issues/:issueId/close    { resolution }
+POST   /api/shipments/:id/issues/:issueId/reopen
+```
+Containers take `free_days` and `free_days_start` for the demurrage clock. The documents expected at each stage are listed in `EXPECTED_DOCUMENTS` in `backend/app/models/shipment.py`.
 
 The list of ports and terminals lives in `backend/app/reference/ports.py`.
 

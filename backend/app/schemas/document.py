@@ -11,6 +11,7 @@ class DocumentOut(BaseModel):
 
     id: int
     shipment_id: int
+    issue_id: Optional[int] = None
     doc_type: DocumentType
     filename: str
     mime_type: Optional[str] = None

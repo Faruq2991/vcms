@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField, Typography } from '@mui/material';
 import CheckIcon from '@mui/icons-material/Check';
@@ -6,7 +6,7 @@ import WarningIcon from '@mui/icons-material/Warning';
 import { api } from '../services/api';
 import { useReadOnly } from '../hooks/useAuth';
 import type { Shipment, Stage } from '../types';
-import { STAGES, STAGE_ORDER, howLong, nextStage, stagesFor } from '../shipments';
+import { ISSUES, STAGES, STAGE_ORDER, howLong, nextStage, stagesFor } from '../shipments';
 import { errorText } from './platform/shared';
 
 export default function StageProgress({ shipment: s }: { shipment: Shipment }) {
@@ -29,6 +29,10 @@ export default function StageProgress({ shipment: s }: { shipment: Shipment }) {
       setOpen(false);
     },
   });
+
+  // An old warning such as "close the open issues" no longer applies once something changed.
+  const { reset } = move;
+  useEffect(() => { reset(); }, [reset, s.stage, s.open_issues.length]);
 
   return (
     <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1, p: { xs: 2, sm: 2.5 }, my: 2.5 }}>
@@ -54,6 +58,7 @@ export default function StageProgress({ shipment: s }: { shipment: Shipment }) {
             {s.stage === 'picked_up' ? 'Finished. The cargo has left the port.'
               : s.is_stuck ? <><b>Stuck at {STAGES[s.stage].label} for {howLong(s.stage_changed_at)}.</b></>
               : `${STAGES[s.stage].meaning}. Here for ${howLong(s.stage_changed_at)}.`}
+            {s.stage !== 'picked_up' && s.open_issues.map((i) => <Typography key={i.type + i.opened_at} component="span" sx={{ display: 'block' }}>{ISSUES[i.type]}, {howLong(i.opened_at)}</Typography>)}
           </Typography>
         </Box>
         {!readOnly && (

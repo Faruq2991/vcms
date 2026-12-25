@@ -2,7 +2,7 @@
 Documents — scoped to the caller's organisation via the parent shipment.
 Staff+ upload; managers+ delete.
 """
-from typing import List
+from typing import List, Optional
 
 from fastapi import APIRouter, BackgroundTasks, Depends, Form, HTTPException, Request, UploadFile, status
 from fastapi.responses import FileResponse
@@ -45,14 +45,16 @@ def list_documents(shipment_id: int, db: Session = Depends(get_db), user: User =
 @router.post("", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
 async def upload_document(
     shipment_id: int, request: Request, background_tasks: BackgroundTasks, file: UploadFile,
-    doc_type: DocumentType = Form(...), notes: str = Form("", max_length=2000),
+    doc_type: DocumentType = Form(...), notes: str = Form("", max_length=2000), issue_id: Optional[int] = Form(None),
     db: Session = Depends(get_db), user: User = Depends(current_member),
 ):
     shipment = get_owned(db, Shipment, shipment_id, user, "Shipment")
+    if issue_id is not None and not any(i.id == issue_id for i in shipment.issues):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Issue not found")
     meta = await save_upload(file, subfolder=f"org_{user.organisation_id}/shipment_{shipment_id}")
 
     doc = Document(
-        organisation_id=user.organisation_id, shipment_id=shipment_id, doc_type=doc_type,
+        organisation_id=user.organisation_id, shipment_id=shipment_id, issue_id=issue_id, doc_type=doc_type,
         filename=meta["filename"], stored_filename=meta["stored_filename"], file_path=meta["file_path"],
         mime_type=meta["mime_type"], file_size_bytes=meta["file_size_bytes"],
         notes=notes or None, uploaded_by_id=user.id,

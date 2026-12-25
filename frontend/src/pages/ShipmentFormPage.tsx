@@ -10,14 +10,14 @@ import { STAGES, cleanContainer, cleanVin, containerProblem, stagesFor, vinProbl
 import { Panel, errorText } from '../components/platform/shared';
 
 interface CarForm { key: number; vin: string; make: string; model: string; year: string; color: string }
-interface BoxForm { key: number; number: string; size: string; cargo: string; cars: CarForm[] }
+interface BoxForm { key: number; number: string; size: string; cargo: string; freeDays: string; freeStart: string; cars: CarForm[] }
 const SIZES = ['20ft', '40ft', '40ft HC', '45ft'];
 const USUAL_CARS = 4;
 const MAX_CARS = 10;
 
 let nextKey = 1;
 const newCar = (v?: Vehicle): CarForm => ({ key: nextKey++, vin: v?.vin ?? '', make: v?.make ?? '', model: v?.model ?? '', year: v ? String(v.year) : '', color: v?.color ?? '' });
-const newBox = (): BoxForm => ({ key: nextKey++, number: '', size: '', cargo: '', cars: [] });
+const newBox = (): BoxForm => ({ key: nextKey++, number: '', size: '', cargo: '', freeDays: '', freeStart: '', cars: [] });
 const carBody = ({ vin, make, model, year, color }: CarForm) => ({ vin, make, model, year: Number(year), color });
 const two = { display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '1fr 1fr' }, columnGap: 2 };
 
@@ -59,6 +59,12 @@ function ContainerFields({ box, onChange, onRemove }: { box: BoxForm; onChange: 
       {box.cars.length > USUAL_CARS && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>A container usually carries up to {USUAL_CARS} vehicles. Check that they are all in this one.</Typography>}
       <TextField fullWidth multiline minRows={2} margin="normal" label={box.cars.length ? 'Other cargo (optional)' : 'Or describe the cargo'} placeholder="For example: used tyres, 200 pieces" value={box.cargo}
         onChange={(e) => onChange({ ...box, cargo: e.target.value })} inputProps={{ maxLength: 2000 }} />
+      <Typography sx={{ fontWeight: 600, mt: 1 }}>Free days</Typography>
+      <Typography variant="body2" color="text.secondary">From the shipping line or terminal. We count them down and warn you before demurrage starts.</Typography>
+      <Box sx={two}>
+        <TextField margin="dense" type="number" label="Number of free days" value={box.freeDays} onChange={(e) => onChange({ ...box, freeDays: e.target.value })} inputProps={{ min: 0, max: 365 }} />
+        <TextField margin="dense" type="date" label="First free day" value={box.freeStart} onChange={(e) => onChange({ ...box, freeStart: e.target.value })} InputLabelProps={{ shrink: true }} />
+      </Box>
     </Panel>
   );
 }
@@ -76,7 +82,7 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
   const navigate = useNavigate();
   const qc = useQueryClient();
   const [cars, setCars] = useState<CarForm[]>(() => existing?.vehicles.map(newCar) ?? []);
-  const [boxes, setBoxes] = useState<BoxForm[]>(() => existing?.containers.map((c) => ({ key: nextKey++, number: c.number, size: c.size ?? '', cargo: c.cargo_description ?? '', cars: c.vehicles.map(newCar) })) ?? []);
+  const [boxes, setBoxes] = useState<BoxForm[]>(() => existing?.containers.map((c) => ({ key: nextKey++, number: c.number, size: c.size ?? '', cargo: c.cargo_description ?? '', freeDays: c.free_days == null ? '' : String(c.free_days), freeStart: c.free_days_start ?? '', cars: c.vehicles.map(newCar) })) ?? []);
   const [f, setF] = useState({
     port: existing?.port ?? '', terminal: existing?.terminal ?? '', bl_number: existing?.bl_number ?? '', arrival_date: existing?.arrival_date ?? '',
     expected_delivery: existing?.expected_delivery ?? '', client_name: existing?.client_name ?? '', client_phone: existing?.client_phone ?? '',
@@ -96,7 +102,7 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
 
   const save = useMutation({
     mutationFn: () => {
-      const body = { ...f, vehicles: cars.map(carBody), containers: boxes.map((b) => ({ number: b.number, size: b.size, cargo_description: b.cargo, vehicles: b.cars.map(carBody) })) };
+      const body = { ...f, vehicles: cars.map(carBody), containers: boxes.map((b) => ({ number: b.number, size: b.size, cargo_description: b.cargo, free_days: b.freeDays, free_days_start: b.freeStart, vehicles: b.cars.map(carBody) })) };
       return existing ? api.patch<Shipment>(`/shipments/${existing.id}`, body) : api.post<Shipment>('/shipments', { ...body, stage, assigned_to_id: assignee ? Number(assignee) : null });
     },
     onSuccess: (r) => {
@@ -113,10 +119,12 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
     const badVin = all.find((c) => vinProblem(c.vin));
     const badBox = boxes.find((b) => containerProblem(b.number).error);
     const emptyBox = boxes.find((b) => !b.cars.length && !b.cargo.trim());
+    const halfClock = boxes.find((b) => !b.freeDays !== !b.freeStart);
     const p = !all.length && !boxes.length ? 'Add a vehicle or a container first.'
       : badVin ? `Check the VIN ${badVin.vin}: ${vinProblem(badVin.vin)}`
       : badBox ? `Check container ${badBox.number}: ${containerProblem(badBox.number).error}`
-      : emptyBox ? `Say what is in container ${emptyBox.number}: add a vehicle or describe the cargo.` : '';
+      : emptyBox ? `Say what is in container ${emptyBox.number}: add a vehicle or describe the cargo.`
+      : halfClock ? `For container ${halfClock.number}, enter both the free days and the first free day.` : '';
     setProblem(p);
     save.reset();
     if (p) window.scrollTo({ top: 0, behavior: 'smooth' });

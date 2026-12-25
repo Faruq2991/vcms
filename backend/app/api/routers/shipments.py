@@ -15,6 +15,7 @@ from app.core.security import current_member, get_client_ip, require_manager, wr
 from app.core.tenancy import get_owned, visible_shipments
 from app.database import get_db
 from app.models.financials import Financials
+from app.models.issue import Issue
 from app.models.shipment import PAAR_STAGES, STAGES, Container, Shipment, ShipmentStage, StageChange, Vehicle
 from app.models.user import User, UserRole
 from app.models.webhook import WebhookEvent
@@ -23,6 +24,7 @@ from app.schemas.shipment import (
     AssignIn, ContainerOut, ShipmentCreate, ShipmentIn, ShipmentListOut, ShipmentOut, ShipmentUpdate, StageIn, VehicleOut,
 )
 from app.services.audit_service import log_action
+from app.services.issues import refresh_handlers
 from app.services.webhook_service import dispatch_event, shipment_ref
 
 router = APIRouter(prefix="/shipments", tags=["shipments"], dependencies=[Depends(writes_need_live_plan)])
@@ -69,6 +71,7 @@ def _apply(shipment: Shipment, data: ShipmentIn) -> None:
     for c in data.containers:
         box = old_boxes.get(c.number) or Container(organisation_id=org_id, number=c.number)
         box.size, box.cargo_description = c.size, c.cargo_description
+        box.free_days, box.free_days_start = c.free_days, c.free_days_start
         boxes.append(box)
         cars += [car(v, box) for v in c.vehicles]
     shipment.containers = boxes
@@ -86,7 +89,8 @@ def _plain(value):
     """Readable text for the audit log."""
     if isinstance(value, list):
         return "; ".join(
-            f"{v['number']} ({v['size'] or 'size not given'}): " + ", ".join(filter(None, [_plain(v["vehicles"]), v["cargo_description"]]))
+            f"{v['number']} ({v['size'] or 'size not given'}): " + ", ".join(filter(None, [_plain(v["vehicles"]), v["cargo_description"],
+                                                                                      v["free_days_start"] and f"{v['free_days']} free days from {v['free_days_start']}"]))
             if "number" in v else f"{v['year']} {v['make']} {v['model']} {v['color'] or ''} {v['vin']}".replace("  ", " ")
             for v in value)
     return None if value is None else str(value)
@@ -96,6 +100,7 @@ def _plain(value):
 def list_shipments(
     stage: Optional[ShipmentStage] = None,
     stuck: bool = Query(False, description="Only shipments that have been in one stage too long, longest first"),
+    issues: bool = Query(False, description="Only shipments with an open issue"),
     assigned_to: Optional[int] = Query(None, description="A team member's id, or 0 for shipments assigned to nobody"),
     search: Optional[str] = Query(None, max_length=100, description="VIN, make, model, client, BL or container number"),
     skip: int = Query(0, ge=0),
@@ -105,9 +110,11 @@ def list_shipments(
 ):
     q = db.query(Shipment).options(
         selectinload(Shipment.vehicles), selectinload(Shipment.containers),
-        joinedload(Shipment.assigned_to)).filter(visible_shipments(user))
+        selectinload(Shipment.issues), selectinload(Shipment.documents), joinedload(Shipment.assigned_to)).filter(visible_shipments(user))
     if stage:
         q = q.filter(Shipment.stage == stage)
+    if issues:
+        q = q.filter(Shipment.issues.any(Issue.closed_at.is_(None)))
     if assigned_to is not None:
         q = q.filter(Shipment.assigned_to_id == (assigned_to or None))
     if stuck:
@@ -218,6 +225,9 @@ def move_stage(
     if STAGES.index(new) < STAGES.index(old) and not payload.reason:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Give a reason for moving the shipment back")
 
+    if new == ShipmentStage.PICKED_UP and shipment.open_issues:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Close the open issues before marking it picked up")
+
     shipment.stage, shipment.stage_changed_at = new, datetime.now(timezone.utc)
     db.add(StageChange(organisation_id=shipment.organisation_id, shipment_id=shipment.id, from_stage=old, to_stage=new,
                        reason=payload.reason, changed_by_id=user.id, changed_at=shipment.stage_changed_at))
@@ -250,6 +260,7 @@ def assign_shipment(
         log_action(db, "shipment.assigned", "shipment", entity_id=shipment.id, shipment_id=shipment.id, user=user,
                    ip_address=get_client_ip(request),
                    changes={"assigned_to": {"from": before, "to": member.full_name if member else None}})
+        refresh_handlers(db, user.organisation_id)
         db.commit()
         db.refresh(shipment)
     return shipment

@@ -411,3 +411,29 @@ Jobs added by a staff member are given to them. All others start unassigned, so 
 
 ## Found by the tests
 While adding this, a test showed that staff could still download a document from someone else's job through its direct address. That was fixed before release.
+
+---
+
+# Addendum — Step 8: Issues, demurrage clock, missing documents and dashboard (December 25, 2026)
+
+Covers sections 5, 6 and part of 8 of the platform design document.
+
+## Rules
+- **Issues.** A shipment can have several open at once. Each has a type, notes, files, the person handling it, when it started and how it was resolved. Open issues must be closed before a shipment is marked picked up. When a job changes hands, its open issues follow it.
+- **Demurrage clock.** Free days and the first free day are entered per container, because terms vary. The first day counts as day one. The warning starts 3 days before they run out, and the clock stops at pickup. Days are Nigerian calendar days wherever the server is. The clock counts days, not money.
+- **Missing documents.** Bill of lading always; Form M and commercial invoice for containers; PAAR once approved, for containers; duty receipt from Duty paid; release order from Released. **This list is an assumption to check with working agents.** It only informs, and never blocks a stage.
+- **Dashboard order.** Demurrage first (longest over, then soonest to run out), then longest stuck, then other open issues. Staff see figures for their own jobs only.
+
+## Migration 0008
+Adds issues, free days and three document types. A shipment that was on "Customs hold" and has not moved since gets an open issue, so the hold isn't lost.
+
+## Verification
+80 backend tests on SQLite and PostgreSQL 16, an upgrade of an older database, and browser runs at desktop and phone widths.
+
+## Still to do from the design document
+- Alerts by email, SMS or WhatsApp. Warnings show only inside the app for now.
+- Virus scanning and keeping old versions of documents; S3 downloads.
+- Online payment with verified webhooks, and a grace period before view-only.
+- Row-level security in PostgreSQL, login tokens in HTTP-only cookies, a log of document downloads.
+- Privacy policy, data access and deletion requests, encrypted backups.
+- Client view, reports and duty estimator.
