@@ -43,7 +43,7 @@ class Financials(Base):
 class PaymentRecord(Base):
     """
     Immutable log of individual payments.
-    Records are never deleted or edited — only appended.
+    Records are never deleted or edited. A mistake is voided, which keeps the row.
     This provides an audit trail for all money movements.
     """
     __tablename__ = "payment_records"
@@ -60,6 +60,7 @@ class PaymentRecord(Base):
 
     recorded_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
     paid_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
+    voided_at = Column(DateTime(timezone=True))  # recorded by mistake: kept, but no longer counted
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     # Relationships

@@ -314,3 +314,12 @@ Alembic now runs at startup behind a lock. A version 1.1 database is recognised 
 
 ## Verification
 25 backend tests pass on SQLite and on PostgreSQL 16 through the real migrations. The new screens were driven in a browser at desktop and phone widths. The Docker images have still not been built in the development environment.
+
+---
+
+# Addendum — Step 3: Costs on a vehicle (December 25, 2026)
+
+- Owners and managers can enter customs duty, clearing fee, port charges, transport and other charges. Before this there was no screen for costs, so totals stayed at zero and balances were wrong.
+- A client payment recorded by mistake can be voided. It stops counting but stays in the list, and both actions are in the audit log.
+- The server now refuses negative, non-numeric and oversized amounts.
+- Migration `0003` adds `payment_records.voided_at`. It is applied at startup and keeps existing data.

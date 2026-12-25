@@ -200,6 +200,7 @@ export interface PaymentRecord {
   notes?: string;
   paid_at: string;
   created_at: string;
+  voided_at?: string | null;
 }
 
 export interface Financials {

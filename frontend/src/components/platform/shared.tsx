@@ -44,8 +44,13 @@ export function Panel({ title, note, action, children, sx }: {
   );
 }
 
-const nairaFormat = new Intl.NumberFormat('en-NG', { style: 'currency', currency: 'NGN', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 0 });
-export const naira = (n: number) => nairaFormat.format(n);
+const nairaFormat = (digits: number) => new Intl.NumberFormat('en-NG', {
+  style: 'currency', currency: 'NGN', currencyDisplay: 'narrowSymbol', minimumFractionDigits: digits, maximumFractionDigits: digits,
+});
+const whole = nairaFormat(0);
+const kobo = nairaFormat(2);
+/** Shows kobo only when there is some. */
+export const naira = (n: number) => (Number.isInteger(n) ? whole : kobo).format(n);
 
 export const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
 
