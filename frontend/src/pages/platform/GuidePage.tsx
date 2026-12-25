@@ -1,6 +1,7 @@
 import { Box, Typography } from '@mui/material';
 import { useAuth } from '../../hooks/useAuth';
 import type { OrgStatus } from '../../types';
+import { Banner } from '../../components/platform/look';
 import { Panel, STATUS, StatusTag } from '../../components/platform/shared';
 
 const list = { pl: 2.5, my: 0, maxWidth: '72ch', '& li': { mb: 0.75 } };
@@ -8,8 +9,9 @@ const list = { pl: 2.5, my: 0, maxWidth: '72ch', '& li': { mb: 0.75 } };
 export default function GuidePage() {
   const { user } = useAuth();
   return (
-    <Box sx={{ maxWidth: 860 }}>
-      <Typography variant="h4" component="h1" sx={{ mb: 3 }}>How VCMS works</Typography>
+    <Box>
+      <Banner title="How VCMS works" />
+      <Box sx={{ maxWidth: 860 }}>
 
       <Panel title="What it does">
         <Typography sx={{ maxWidth: '72ch' }}>
@@ -55,6 +57,7 @@ export default function GuidePage() {
           <li><b>Staff:</b> works only on the shipments assigned to them, and uploads documents.</li>
         </Box>
       </Panel>
+      </Box>
     </Box>
   );
 }
