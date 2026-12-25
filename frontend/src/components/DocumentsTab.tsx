@@ -16,6 +16,7 @@ import UploadIcon from '@mui/icons-material/Upload';
 import DownloadIcon from '@mui/icons-material/Download';
 import DeleteIcon from '@mui/icons-material/Delete';
 import { api } from '../services/api';
+import { useAuth } from '../hooks/useAuth';
 import type { Document, DocumentType } from '../types';
 
 const DOC_TYPE_LABELS: Record<DocumentType, string> = {
@@ -31,6 +32,8 @@ const DOC_TYPE_LABELS: Record<DocumentType, string> = {
 
 export default function DocumentsTab({ vehicleId }: { vehicleId: number }) {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const canDelete = user?.role === 'owner' || user?.role === 'manager';
   const fileRef = useRef<HTMLInputElement>(null);
   const [docType, setDocType] = useState<DocumentType>('other');
   const [uploadError, setUploadError] = useState('');
@@ -60,6 +63,22 @@ export default function DocumentsTab({ vehicleId }: { vehicleId: number }) {
     mutationFn: (docId: number) => api.delete(`/vehicles/${vehicleId}/documents/${docId}`),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ['documents', vehicleId] }),
   });
+
+  // Fetched through the API client so the access token is sent; a plain link can't do that.
+  const download = async (doc: Document) => {
+    try {
+      const res = await api.get(`/vehicles/${vehicleId}/documents/${doc.id}/download`, { responseType: 'blob' });
+      const url = URL.createObjectURL(res.data);
+      const a = window.document.createElement('a');
+      a.href = url;
+      a.download = doc.filename;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setUploadError('');
+    } catch {
+      setUploadError('Download failed. Please try again.');
+    }
+  };
 
   const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -134,12 +153,11 @@ export default function DocumentsTab({ vehicleId }: { vehicleId: number }) {
                 <Button
                   size="small"
                   startIcon={<DownloadIcon />}
-                  href={`/api/vehicles/${vehicleId}/documents/${doc.id}/download`}
-                  target="_blank"
+                  onClick={() => download(doc)}
                 >
                   Download
                 </Button>
-                <Button
+                {canDelete && <Button
                   size="small"
                   color="error"
                   startIcon={<DeleteIcon />}
@@ -148,7 +166,7 @@ export default function DocumentsTab({ vehicleId }: { vehicleId: number }) {
                   }}
                 >
                   Delete
-                </Button>
+                </Button>}
               </Box>
             </CardContent>
           </Card>

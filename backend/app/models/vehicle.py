@@ -5,7 +5,7 @@ Tracks each vehicle from arrival at port through final delivery.
 import enum
 from datetime import datetime
 
-from sqlalchemy import Column, DateTime, Enum, Integer, String, Text, ForeignKey
+from sqlalchemy import Column, DateTime, Enum, ForeignKey, Integer, String, Text, UniqueConstraint
 from sqlalchemy.orm import relationship
 from sqlalchemy.sql import func
 
@@ -23,11 +23,13 @@ class VehicleStatus(str, enum.Enum):
 
 class Vehicle(Base):
     __tablename__ = "vehicles"
+    __table_args__ = (UniqueConstraint("organisation_id", "vin", name="uq_vehicle_org_vin"),)
 
     id = Column(Integer, primary_key=True, index=True)
+    organisation_id = Column(Integer, ForeignKey("organisations.id", ondelete="CASCADE"), nullable=False, index=True)
 
     # Core identifiers
-    vin = Column(String(17), unique=True, nullable=False, index=True)
+    vin = Column(String(17), nullable=False, index=True)
     make = Column(String(100), nullable=False)
     model = Column(String(100), nullable=False)
     year = Column(Integer, nullable=False)

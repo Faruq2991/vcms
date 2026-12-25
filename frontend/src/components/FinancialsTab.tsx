@@ -14,6 +14,7 @@ import {
   Typography,
 } from '@mui/material';
 import { api } from '../services/api';
+import { useAuth } from '../hooks/useAuth';
 import type { Financials } from '../types';
 
 function fmt(amount: number, currency = 'NGN') {
@@ -31,6 +32,8 @@ function CostRow({ label, value, currency }: { label: string; value: number; cur
 
 export default function FinancialsTab({ vehicleId }: { vehicleId: number }) {
   const queryClient = useQueryClient();
+  const { user } = useAuth();
+  const canEditMoney = user?.role === 'owner' || user?.role === 'manager';
   const [paymentAmount, setPaymentAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('');
   const [paymentRef, setPaymentRef] = useState('');
@@ -93,7 +96,7 @@ export default function FinancialsTab({ vehicleId }: { vehicleId: number }) {
 
       {/* Record payment */}
       <Grid item xs={12} md={6}>
-        <Card>
+        {canEditMoney && (<Card>
           <CardContent>
             <Typography variant="subtitle1" fontWeight={600} mb={2}>Record Payment</Typography>
             {payMutation.isError && (
@@ -136,7 +139,7 @@ export default function FinancialsTab({ vehicleId }: { vehicleId: number }) {
               {payMutation.isPending ? 'Recording...' : 'Record Payment'}
             </Button>
           </CardContent>
-        </Card>
+        </Card>)}
 
         {/* Payment history */}
         {fin.payments.length > 0 && (

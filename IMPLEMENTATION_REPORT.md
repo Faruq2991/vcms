@@ -73,7 +73,7 @@ allow_origin_regex=r"^https?://(localhost|127\.0\.0\.1|172\.\d+\.\d+\.\d+|...)(:
 
 ### 4. Rate Limiting — defense in depth
 Two layers:
-- **nginx**: 30 req/min on `/api/*`, 5 req/min on `/api/auth/*` (applied before the request reaches Python)
+- **nginx**: 300 req/min on `/api/*`, 5 req/min on login, signup, invite acceptance and password change (applied before the request reaches Python)
 - **slowapi**: Python-level fallback if nginx is bypassed
 
 Auth endpoints get a strict 5 req/min limit to slow brute force attacks.
@@ -239,3 +239,47 @@ docker compose exec backend alembic upgrade head
 ---
 
 *This system was built with no backdoors, no hardcoded credentials, no security shortcuts, and no debug endpoints that could expose data in production. Every security decision is documented above.*
+
+
+---
+
+# Addendum — Step 1: Organisations, signup, roles (December 25, 2026)
+
+## Why
+The first build had one hard-coded admin and no signup. Customers need to sign up as an individual or a company, pay once per organisation, and add their own staff.
+
+## Design (the simple kind of multi-tenancy)
+- One database, one `organisations` table. Every tenant table (vehicles, documents, financials, payments, webhooks, audit logs) carries `organisation_id`.
+- The organisation always comes from the authenticated user, never from the request. A record from another organisation returns **404**, so its existence isn't revealed (`app/core/tenancy.py`).
+- An individual is an organisation with one seat, so there is a single code path and no migration when a solo agent hires someone.
+- Invites: the owner creates a one-time link (stored only as a SHA-256 hash, valid 7 days). The invitee sets their own password, so owners never handle passwords. Seats count active users plus pending invites.
+- The platform admin has no organisation and every data endpoint rejects such a user, so operating the service does not give access to customer data.
+
+## Security corrections to the first build
+I found these while reviewing and testing my own code.
+1. **Webhook background tasks used a closed database session** and would have failed. They now open their own session.
+2. **Webhook URLs could target internal addresses (SSRF)**, which becomes serious once customers create webhooks. Only https URLs resolving to public addresses are accepted, re-checked at delivery, with redirects disabled. Signing secrets are now server-generated and shown once.
+3. **Client IP could be spoofed** via `X-Forwarded-For`, defeating rate limits and falsifying audit IPs. nginx now overwrites the header with the real peer address.
+4. **The Python rate limiter was configured but never applied.** Limits are now applied to signup, login, refresh, invite-accept and password change.
+5. **Login timing leaked whether an email existed** (the report claimed otherwise). A dummy hash is now always verified.
+6. **Uploads trusted the declared file type.** The file's real leading bytes must now match, and downloads cannot resolve outside the upload directory.
+7. **Production with an empty `CORS_ORIGINS`** fell back to the permissive development rule. Production now never does.
+8. **Docker network**: `internal: true` would have blocked the backend's outbound webhooks and S3 calls. The backend now also joins the external network (no ports published); the database remains internal-only.
+9. **Frontend failed `npm run build`** under strict TypeScript settings. Fixed, and the production build now passes.
+10. Passwords are capped at 72 bytes (a bcrypt limit) and `bcrypt` is pinned to a version compatible with passlib.
+
+## Verification
+- 14 automated tests pass (`backend/tests`) on both SQLite and PostgreSQL 16, including: another organisation cannot read/patch/delete vehicles, documents, financials or payments; each role's limits; invites are single-use and seat-limited; deactivated users lose access immediately; a suspended organisation is locked out; the platform admin cannot read tenant data; fake uploads and internal webhook URLs are rejected.
+- Frontend type-check and production build pass.
+- The app was run as in production (PostgreSQL, two workers, the real nginx config, the built frontend) and driven in a browser: login error, signup, add vehicle, upload, download, payment, invite, accept invite, repeated reloads. That run found and fixed five more faults: a two-worker crash on first start, no error shown for a wrong password, document downloads always failing, rate limits so tight that normal use was blocked, and page reloads logging people out.
+
+### Not done yet
+- The Docker images themselves have not been built and run.
+- **Two-factor login** is not implemented.
+- **S3 storage is incomplete**: uploads go to the bucket but downloads do not read from it. Leave `S3_BUCKET` empty for now.
+- Deleting a document removes its record but leaves the file on disk.
+- Changing a password does not end sessions already open on other devices.
+- PostgreSQL row-level security and Alembic migrations.
+
+## Upgrading an existing database
+Models changed (new columns and tables), and `create_all` does not alter existing tables. For a development database with no real data: `docker compose down -v`, then `up` again. Proper Alembic migrations should be generated before any real customer data exists.

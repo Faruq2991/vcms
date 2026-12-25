@@ -16,6 +16,7 @@ class Financials(Base):
     __tablename__ = "financials"
 
     id = Column(Integer, primary_key=True, index=True)
+    organisation_id = Column(Integer, ForeignKey("organisations.id", ondelete="CASCADE"), nullable=False, index=True)
     vehicle_id = Column(Integer, ForeignKey("vehicles.id", ondelete="CASCADE"), nullable=False, unique=True)
 
     # Costs (what we charge the client)
@@ -48,6 +49,7 @@ class PaymentRecord(Base):
     __tablename__ = "payment_records"
 
     id = Column(Integer, primary_key=True, index=True)
+    organisation_id = Column(Integer, ForeignKey("organisations.id", ondelete="CASCADE"), nullable=False, index=True)
     financials_id = Column(Integer, ForeignKey("financials.id", ondelete="CASCADE"), nullable=False)
 
     amount = Column(Numeric(12, 2), nullable=False)

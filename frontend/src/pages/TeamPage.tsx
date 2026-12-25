@@ -1,0 +1,139 @@
+import { useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import {
+  Alert, Box, Button, Card, CardContent, Chip, CircularProgress, Dialog, DialogActions, DialogContent,
+  DialogTitle, MenuItem, Select, TextField, Typography,
+} from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
+import { isAxiosError } from 'axios';
+import { api } from '../services/api';
+import { useAuth } from '../hooks/useAuth';
+import type { Invite, User } from '../types';
+
+export default function TeamPage() {
+  const qc = useQueryClient();
+  const { user } = useAuth();
+  const org = user?.organisation;
+  const [open, setOpen] = useState(false);
+  const [email, setEmail] = useState('');
+  const [role, setRole] = useState<'manager' | 'staff'>('staff');
+  const [err, setErr] = useState('');
+  const [link, setLink] = useState('');
+
+  const members = useQuery<User[]>({ queryKey: ['members'], queryFn: () => api.get('/team/members').then((r) => r.data) });
+  const invites = useQuery<Invite[]>({ queryKey: ['invites'], queryFn: () => api.get('/team/invites').then((r) => r.data) });
+
+  const invite = useMutation({
+    mutationFn: () => api.post('/team/invites', { email, role }).then((r) => r.data),
+    onSuccess: (data) => {
+      qc.invalidateQueries({ queryKey: ['invites'] });
+      setLink(`${window.location.origin}/accept-invite?token=${encodeURIComponent(data.token)}`);
+      setErr('');
+    },
+    onError: (e) => {
+      const d = isAxiosError(e) ? e.response?.data?.detail : null;
+      setErr(typeof d === 'string' ? d : 'Could not create the invite.');
+    },
+  });
+
+  const update = useMutation({
+    mutationFn: ({ id, body }: { id: number; body: object }) => api.patch(`/team/members/${id}`, body),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['members'] }),
+  });
+  const revoke = useMutation({
+    mutationFn: (id: number) => api.delete(`/team/invites/${id}`),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['invites'] }),
+  });
+
+  const close = () => { setOpen(false); setEmail(''); setLink(''); setErr(''); setRole('staff'); };
+
+  if (members.isLoading) return <Box display="flex" justifyContent="center" mt={8}><CircularProgress /></Box>;
+  const seatsUsed = (members.data?.filter((m) => m.is_active).length ?? 0) + (invites.data?.length ?? 0);
+
+  return (
+    <Box>
+      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 1 }}>
+        <Typography variant="h5" fontWeight={700}>Team</Typography>
+        <Button variant="contained" startIcon={<AddIcon />} onClick={() => setOpen(true)}>Invite person</Button>
+      </Box>
+      <Typography variant="body2" color="text.secondary" mb={3}>
+        {seatsUsed} of {org?.seat_limit} seats used
+      </Typography>
+
+      {members.data?.map((m) => (
+        <Card key={m.id} sx={{ mb: 1 }}>
+          <CardContent sx={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 1, flexWrap: 'wrap', py: '12px !important' }}>
+            <Box>
+              <Typography fontWeight={600}>{m.full_name}</Typography>
+              <Typography variant="body2" color="text.secondary">{m.email}</Typography>
+            </Box>
+            <Box sx={{ display: 'flex', gap: 1, alignItems: 'center' }}>
+              {m.role === 'owner' ? (
+                <Chip label="owner" size="small" color="primary" />
+              ) : (
+                <>
+                  <Select size="small" value={m.role}
+                    onChange={(e) => update.mutate({ id: m.id, body: { role: e.target.value } })}>
+                    <MenuItem value="manager">Manager</MenuItem>
+                    <MenuItem value="staff">Staff</MenuItem>
+                  </Select>
+                  <Chip clickable size="small" label={m.is_active ? 'Active' : 'Disabled'}
+                    color={m.is_active ? 'success' : 'error'}
+                    onClick={() => update.mutate({ id: m.id, body: { is_active: !m.is_active } })} />
+                </>
+              )}
+            </Box>
+          </CardContent>
+        </Card>
+      ))}
+
+      {!!invites.data?.length && (
+        <>
+          <Typography variant="subtitle1" fontWeight={600} mt={3} mb={1}>Pending invites</Typography>
+          {invites.data.map((i) => (
+            <Card key={i.id} sx={{ mb: 1 }}>
+              <CardContent sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', py: '12px !important' }}>
+                <Box>
+                  <Typography>{i.email}</Typography>
+                  <Typography variant="caption" color="text.secondary">
+                    {i.role} · expires {new Date(i.expires_at).toLocaleDateString()}
+                  </Typography>
+                </Box>
+                <Button size="small" color="error" onClick={() => revoke.mutate(i.id)}>Revoke</Button>
+              </CardContent>
+            </Card>
+          ))}
+        </>
+      )}
+
+      <Dialog open={open} onClose={close} maxWidth="xs" fullWidth>
+        <DialogTitle>Invite person</DialogTitle>
+        <DialogContent>
+          {err && <Alert severity="error" sx={{ mb: 2 }}>{err}</Alert>}
+          {link ? (
+            <>
+              <Alert severity="success" sx={{ mb: 2 }}>
+                Send this link to {email}. It works once, for 7 days, and is shown only now.
+              </Alert>
+              <TextField fullWidth multiline value={link} InputProps={{ readOnly: true }} />
+              <Button sx={{ mt: 1 }} onClick={() => navigator.clipboard.writeText(link)}>Copy link</Button>
+            </>
+          ) : (
+            <>
+              <TextField label="Email" type="email" fullWidth value={email} sx={{ mt: 1, mb: 2 }}
+                onChange={(e) => setEmail(e.target.value)} />
+              <Select fullWidth value={role} onChange={(e) => setRole(e.target.value as 'manager' | 'staff')}>
+                <MenuItem value="manager">Manager — runs shipments, records payments</MenuItem>
+                <MenuItem value="staff">Staff — adds vehicles, uploads documents</MenuItem>
+              </Select>
+            </>
+          )}
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={close}>{link ? 'Done' : 'Cancel'}</Button>
+          {!link && <Button variant="contained" disabled={!email || invite.isPending} onClick={() => invite.mutate()}>Create invite</Button>}
+        </DialogActions>
+      </Dialog>
+    </Box>
+  );
+}
