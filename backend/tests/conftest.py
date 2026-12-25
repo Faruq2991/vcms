@@ -26,9 +26,12 @@ PW = "correct-horse-battery-1"
 
 @pytest.fixture()
 def client():
-    Base.metadata.drop_all(bind=engine)
-    with engine.begin() as conn:
-        conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
+    if engine.dialect.name == "postgresql":  # start empty, then run every migration
+        with engine.begin() as conn:
+            conn.execute(text("DROP SCHEMA public CASCADE"))
+            conn.execute(text("CREATE SCHEMA public"))
+    else:
+        Base.metadata.drop_all(bind=engine)
     init_database()
     with TestClient(app) as c:
         yield c
@@ -43,9 +46,12 @@ def signup(client, email, account_type="company", name="Org"):
     return {"Authorization": "Bearer " + r.json()["access_token"]}
 
 
-def vehicle_payload(vin="1HGCM82633A004352"):
-    return {"vin": vin, "make": "Toyota", "model": "Camry", "year": 2019,
-            "port": "Apapa", "client_name": "Client X"}
+def car(vin="1HGCM82633A004352", **extra):
+    return {"vin": vin, "make": "Toyota", "model": "Camry", "year": 2019, **extra}
+
+
+def shipment_payload(vin="1HGCM82633A004352", **extra):
+    return {"port": "Tin Can Island Port", "client_name": "Client X", "vehicles": [car(vin)], **extra}
 
 
 def invite_and_join(client, owner_h, email, role):

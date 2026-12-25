@@ -17,7 +17,7 @@ def log_action(
     action: str,
     entity_type: str,
     entity_id: Optional[int] = None,
-    vehicle_id: Optional[int] = None,
+    shipment_id: Optional[int] = None,
     user: Optional[User] = None,
     changes: Optional[Dict[str, Any]] = None,
     ip_address: Optional[str] = None,
@@ -32,7 +32,7 @@ def log_action(
             db.add(AuditLog(
                 organisation_id=organisation_id if organisation_id is not None else (user.organisation_id if user else None),
                 user_id=user.id if user else None,
-                vehicle_id=vehicle_id,
+                shipment_id=shipment_id,
                 action=action,
                 entity_type=entity_type,
                 entity_id=entity_id,

@@ -13,9 +13,9 @@ export default function GuidePage() {
 
       <Panel title="What it does">
         <Typography sx={{ maxWidth: '72ch' }}>
-          VCMS replaces the spreadsheets clearing agents use to bring vehicles through Nigerian ports. An agent records each
-          vehicle by VIN, follows it from arrival to delivery, keeps its shipping documents in one place, and tracks what the
-          client owes and has paid.
+          VCMS replaces the spreadsheets clearing agents use to bring vehicles and containers through Nigerian ports. An
+          agent records each shipment, with every vehicle and container in it, follows it from arrival to delivery, keeps its
+          documents in one place, and tracks what the client owes and has paid.
         </Typography>
       </Panel>
 
@@ -25,7 +25,7 @@ export default function GuidePage() {
           <Box><Typography sx={{ fontWeight: 600, mb: 0.5 }}>You can</Typography>
             <Box component="ul" sx={list}><li>See every organisation, its people and its usage counts</li><li>Set plans and prices</li><li>Record payments and extend trials</li><li>Add seats, suspend and reactivate</li></Box></Box>
           <Box><Typography sx={{ fontWeight: 600, mb: 0.5 }}>You can't</Typography>
-            <Box component="ul" sx={list}><li>Open a customer's vehicles, documents or clients</li><li>See what their clients pay them</li><li>Sign in as a customer or see a password</li></Box></Box>
+            <Box component="ul" sx={list}><li>Open a customer's shipments, documents or clients</li><li>See what their clients pay them</li><li>Sign in as a customer or see a password</li></Box></Box>
         </Box>
       </Panel>
 
@@ -50,8 +50,8 @@ export default function GuidePage() {
       <Panel title="Roles inside an organisation">
         <Box component="ul" sx={list}>
           <li><b>Owner:</b> does everything, including the team, billing and webhooks. One per organisation.</li>
-          <li><b>Manager:</b> runs vehicles, documents, costs and payments.</li>
-          <li><b>Staff:</b> adds and updates vehicles and uploads documents.</li>
+          <li><b>Manager:</b> runs shipments, documents, costs and payments.</li>
+          <li><b>Staff:</b> adds and updates shipments and uploads documents.</li>
         </Box>
       </Panel>
     </Box>

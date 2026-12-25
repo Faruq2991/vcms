@@ -8,7 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 
-from app.api.routers import auth, billing, dashboard, documents, financials, platform, team, vehicles, webhooks
+from app.api.routers import auth, billing, dashboard, documents, financials, platform, reference, shipments, team, webhooks
 from app.config import get_settings
 from app.core.limiter import limiter
 from app.bootstrap import init_database
@@ -24,8 +24,8 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(
     title="VCMS — Vehicle Clearing Management System",
-    description="API for managing vehicle imports through Nigerian ports",
-    version="1.2.0",
+    description="API for managing vehicle and container imports through Nigerian ports",
+    version="1.3.0",
     lifespan=lifespan,
     docs_url="/docs" if settings.ENVIRONMENT != "production" else None,
     redoc_url="/redoc" if settings.ENVIRONMENT != "production" else None,
@@ -51,7 +51,7 @@ else:
     )
 
 API_PREFIX = "/api"
-for r in (auth, team, vehicles, documents, financials, webhooks, dashboard, billing, platform):
+for r in (auth, team, reference, shipments, documents, financials, webhooks, dashboard, billing, platform):
     app.include_router(r.router, prefix=API_PREFIX)
 
 

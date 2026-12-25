@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import {
   AppBar,
@@ -20,7 +20,7 @@ import {
 } from '@mui/material';
 import MenuIcon from '@mui/icons-material/Menu';
 import DashboardIcon from '@mui/icons-material/Dashboard';
-import DirectionsCarIcon from '@mui/icons-material/DirectionsCar';
+import DirectionsBoatIcon from '@mui/icons-material/DirectionsBoat';
 import PeopleIcon from '@mui/icons-material/People';
 import BusinessIcon from '@mui/icons-material/Business';
 import SellIcon from '@mui/icons-material/Sell';
@@ -34,7 +34,7 @@ const DRAWER_WIDTH = 240;
 
 const CUSTOMER_NAV = [
   { label: 'Dashboard', path: '/', icon: <DashboardIcon /> },
-  { label: 'Vehicles', path: '/vehicles', icon: <DirectionsCarIcon /> },
+  { label: 'Shipments', path: '/shipments', icon: <DirectionsBoatIcon /> },
 ];
 const OWNER_NAV = [
   { label: 'Team', path: '/team', icon: <PeopleIcon /> },
@@ -54,6 +54,8 @@ export default function Layout() {
   const { user, logout } = useAuth();
   const location = useLocation();
   const navigate = useNavigate();
+
+  useEffect(() => window.scrollTo(0, 0), [location.pathname]);
 
   const handleLogout = () => {
     logout();

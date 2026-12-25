@@ -44,7 +44,7 @@ class FinancialsOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    vehicle_id: int
+    shipment_id: int
     customs_duty: Decimal
     clearing_fee: Decimal
     port_charges: Decimal
@@ -70,7 +70,7 @@ class FinancialsOut(BaseModel):
         paid = sum((p.amount for p in obj.payments if p.voided_at is None), Decimal(0))
         data = {
             "id": obj.id,
-            "vehicle_id": obj.vehicle_id,
+            "shipment_id": obj.shipment_id,
             "customs_duty": obj.customs_duty or 0,
             "clearing_fee": obj.clearing_fee or 0,
             "port_charges": obj.port_charges or 0,

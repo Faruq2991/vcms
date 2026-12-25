@@ -76,29 +76,34 @@ GET  /api/auth/me            → current user
 POST /api/auth/change-password
 ```
 
-### Vehicles
+### Shipments
+A shipment is one job for one client. It holds vehicles that came on their own, containers
+(with vehicles and/or other cargo), or both.
 ```
-GET    /api/vehicles          ?search=&status=
-POST   /api/vehicles
-GET    /api/vehicles/:id
-PATCH  /api/vehicles/:id
-DELETE /api/vehicles/:id      (admin only)
+GET    /api/shipments          ?search=&status=&skip=&limit=
+POST   /api/shipments          { port, terminal, client_name, vehicles: [...], containers: [{ number, size, cargo_description, vehicles: [...] }] }
+GET    /api/shipments/:id
+PATCH  /api/shipments/:id      send only what changes; status is changed here too
+DELETE /api/shipments/:id      (owner or manager)
+GET    /api/reference/ports    ports with their terminals and bonded terminals
 ```
+The list of ports and terminals lives in `backend/app/reference/ports.py`.
 
 ### Documents
 ```
-GET    /api/vehicles/:id/documents
-POST   /api/vehicles/:id/documents    multipart/form-data
-GET    /api/vehicles/:id/documents/:docId/download
-DELETE /api/vehicles/:id/documents/:docId
+GET    /api/shipments/:id/documents
+POST   /api/shipments/:id/documents    multipart/form-data
+GET    /api/shipments/:id/documents/:docId/download
+DELETE /api/shipments/:id/documents/:docId
 ```
 
 ### Financials
 ```
-GET    /api/vehicles/:id/financials
-PATCH  /api/vehicles/:id/financials
-POST   /api/vehicles/:id/financials/payments
-GET    /api/vehicles/:id/financials/payments
+GET    /api/shipments/:id/financials
+PATCH  /api/shipments/:id/financials
+POST   /api/shipments/:id/financials/payments
+POST   /api/shipments/:id/financials/payments/:paymentId/void
+GET    /api/shipments/:id/financials/payments
 ```
 
 ### Webhooks (admin)
@@ -113,9 +118,9 @@ DELETE /api/webhooks/:id
 
 | Event | Trigger |
 |-------|---------|
-| `vehicle.created` | New vehicle registered |
-| `vehicle.status_changed` | Status updated |
-| `vehicle.delivered` | Status set to `delivered` |
+| `shipment.created` | New shipment added |
+| `shipment.status_changed` | Status updated |
+| `shipment.delivered` | Status set to `delivered` |
 | `document.uploaded` | Document attached |
 | `payment.recorded` | Payment logged |
 
@@ -133,8 +138,8 @@ Every account belongs to an **organisation**. Signing up as an individual create
 | Role | Can do |
 |------|--------|
 | OWNER | Everything in their organisation, including team, invites and webhooks |
-| MANAGER | Vehicles, documents, costs, payments, deletes |
-| STAFF | Add/update vehicles, upload documents, view everything else |
+| MANAGER | Shipments, documents, costs, payments, deletes |
+| STAFF | Add/update shipments, upload documents, view everything else |
 | PLATFORM_ADMIN | Service operator (seeded from `.env`). Manages plans, subscriptions, trials and seats, and can suspend organisations. Belongs to no organisation and sees only **counts** of vehicles, never a customer's vehicles, documents, clients or payments |
 
 Account endpoints: `POST /api/auth/signup`, `POST /api/auth/accept-invite`, `/api/team/*` and `/api/billing/*` (owner), `/api/platform/*` (platform admin).

@@ -8,7 +8,7 @@ from app.config import get_settings
 from app.database import Base
 
 # Import all models so Alembic can detect them
-from app.models import audit_log, billing, document, financials, organisation, user, vehicle, webhook  # noqa: F401
+from app.models import audit_log, billing, document, financials, organisation, shipment, user, webhook  # noqa: F401
 
 config = context.config
 settings = get_settings()

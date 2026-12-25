@@ -15,10 +15,10 @@ class AuditLog(Base):
     id = Column(Integer, primary_key=True, index=True)
     organisation_id = Column(Integer, ForeignKey("organisations.id", ondelete="SET NULL"), nullable=True, index=True)
     user_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"), nullable=True)
-    vehicle_id = Column(Integer, ForeignKey("vehicles.id", ondelete="SET NULL"), nullable=True)
+    shipment_id = Column(Integer, ForeignKey("shipments.id", ondelete="SET NULL"), nullable=True)
 
-    action = Column(String(100), nullable=False)   # e.g. "vehicle.status_changed"
-    entity_type = Column(String(50))               # e.g. "vehicle", "document", "payment"
+    action = Column(String(100), nullable=False)   # e.g. "shipment.status_changed"
+    entity_type = Column(String(50))               # e.g. "shipment", "document", "payment"
     entity_id = Column(Integer)
     changes = Column(JSON)                         # {"field": {"from": old, "to": new}}
     ip_address = Column(String(45))                # IPv4 or IPv6
@@ -27,4 +27,4 @@ class AuditLog(Base):
 
     # Relationships
     user = relationship("User", back_populates="audit_logs")
-    vehicle = relationship("Vehicle", back_populates="audit_logs")
+    shipment = relationship("Shipment", back_populates="audit_logs")

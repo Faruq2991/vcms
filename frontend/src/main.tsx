@@ -11,9 +11,9 @@ import type { UserRole } from './types';
 import Layout from './components/Layout';
 import LoginPage from './pages/LoginPage';
 import DashboardPage from './pages/DashboardPage';
-import VehiclesPage from './pages/VehiclesPage';
-import VehicleDetailPage from './pages/VehicleDetailPage';
-import NewVehiclePage from './pages/NewVehiclePage';
+import ShipmentsPage from './pages/ShipmentsPage';
+import ShipmentDetailPage from './pages/ShipmentDetailPage';
+import ShipmentFormPage from './pages/ShipmentFormPage';
 import TeamPage from './pages/TeamPage';
 import SignupPage from './pages/SignupPage';
 import AcceptInvitePage from './pages/AcceptInvitePage';
@@ -83,9 +83,10 @@ ReactDOM.createRoot(document.getElementById('root')!).render(
               >
                 <Route index element={<Home />} />
                 <Route element={<Only roles={['owner', 'manager', 'staff']} />}>
-                  <Route path="vehicles" element={<VehiclesPage />} />
-                  <Route path="vehicles/new" element={<NewVehiclePage />} />
-                  <Route path="vehicles/:id" element={<VehicleDetailPage />} />
+                  <Route path="shipments" element={<ShipmentsPage />} />
+                  <Route path="shipments/new" element={<ShipmentFormPage />} />
+                  <Route path="shipments/:id" element={<ShipmentDetailPage />} />
+                  <Route path="shipments/:id/edit" element={<ShipmentFormPage />} />
                 </Route>
                 <Route element={<Only roles={['owner']} />}>
                   <Route path="team" element={<TeamPage />} />

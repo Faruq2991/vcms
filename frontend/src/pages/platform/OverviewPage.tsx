@@ -50,7 +50,7 @@ export default function OverviewPage() {
       <Typography variant="h4" component="h1">Platform overview</Typography>
       <Typography color="text.secondary" sx={{ maxWidth: '72ch', mt: 0.5, mb: 3 }}>
         You are signed in as {user?.full_name}, the platform manager. From here you run VCMS itself: who uses it, what they pay
-        and how long they have left. You can see how many vehicles a customer handles, but never their vehicles, documents or
+        and how long they have left. You can see how many shipments a customer handles, but never the shipments themselves, their documents or
         clients. <Link component={RouterLink} to="/guide">Read how it all works</Link>
       </Typography>
 
@@ -100,7 +100,7 @@ export default function OverviewPage() {
       <Panel title="Last six months">
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'repeat(3, 1fr)' }, gap: 4 }}>
           <Trend title="New organisations" data={data.trend} field="signups" />
-          <Trend title="Vehicles added by customers" data={data.trend} field="vehicles" />
+          <Trend title="Shipments added by customers" data={data.trend} field="shipments" />
           <Trend title="Subscription money received" data={data.trend} field="revenue" format={naira} />
         </Box>
       </Panel>

@@ -10,7 +10,7 @@ class DocumentOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: int
-    vehicle_id: int
+    shipment_id: int
     doc_type: DocumentType
     filename: str
     mime_type: Optional[str] = None

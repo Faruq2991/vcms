@@ -76,8 +76,8 @@ export interface OrgSummary {
 export interface OrgDetail extends OrgSummary {
   plan_features: string[];
   plan_price_ngn: number | null;
-  vehicles_total: number;
-  vehicles_this_month: number;
+  shipments_total: number;
+  shipments_this_month: number;
   members: Array<{ id: number; full_name: string; email: string; role: UserRole; is_active: boolean; last_active_at: string | null }>;
   payments: SubscriptionPayment[];
   voidable_payment_id: number | null;
@@ -85,7 +85,7 @@ export interface OrgDetail extends OrgSummary {
   history: Array<{ id: number; action: string; changes: Record<string, string | number> | null; created_at: string; by: string | null }>;
 }
 
-export interface TrendMonth { month: string; signups: number; vehicles: number; revenue: number }
+export interface TrendMonth { month: string; signups: number; shipments: number; revenue: number }
 
 export interface PlatformOverview {
   counts: Record<OrgStatus | 'total', number>;
@@ -127,48 +127,36 @@ export interface User {
   created_at: string;
 }
 
-export type VehicleStatus =
-  | 'arrived'
-  | 'under_inspection'
-  | 'customs_hold'
-  | 'cleared'
-  | 'released'
-  | 'delivered';
+export type ShipmentStatus = 'arrived' | 'under_inspection' | 'customs_hold' | 'cleared' | 'released' | 'delivered';
 
-export interface Vehicle {
-  id: number;
-  vin: string;
-  make: string;
-  model: string;
-  year: number;
-  color?: string;
-  port: string;
-  terminal?: string;
-  bl_number?: string;
-  container_number?: string;
-  arrival_date?: string;
-  expected_delivery?: string;
-  status: VehicleStatus;
-  client_name: string;
-  client_phone?: string;
-  client_email?: string;
-  notes?: string;
-  created_at: string;
-  updated_at: string;
-}
+export interface Vehicle { vin: string; make: string; model: string; year: number; color?: string | null }
 
-export interface VehicleListItem {
+export interface Container { number: string; size?: string | null; cargo_description?: string | null; vehicles: Vehicle[] }
+
+export interface ShipmentListItem {
   id: number;
-  vin: string;
-  make: string;
-  model: string;
-  year: number;
-  status: VehicleStatus;
+  title: string;
+  contents: string;
+  status: ShipmentStatus;
+  status_changed_at: string;
   client_name: string;
   port: string;
-  arrival_date?: string;
+  terminal?: string | null;
+  bl_number?: string | null;
+  arrival_date?: string | null;
   created_at: string;
 }
+
+export interface Shipment extends ShipmentListItem {
+  expected_delivery?: string | null;
+  vehicles: Vehicle[];
+  containers: Container[];
+  client_phone?: string | null;
+  client_email?: string | null;
+  notes?: string | null;
+}
+
+export interface Port { group: string; name: string; terminals: string[]; bonded: string[]; yours: string[] }
 
 export type DocumentType =
   | 'bill_of_lading'
@@ -182,7 +170,7 @@ export type DocumentType =
 
 export interface Document {
   id: number;
-  vehicle_id: number;
+  shipment_id: number;
   doc_type: DocumentType;
   filename: string;
   mime_type?: string;
@@ -205,7 +193,7 @@ export interface PaymentRecord {
 
 export interface Financials {
   id: number;
-  vehicle_id: number;
+  shipment_id: number;
   customs_duty: number;
   clearing_fee: number;
   port_charges: number;
@@ -221,10 +209,10 @@ export interface Financials {
 }
 
 export interface DashboardData {
-  vehicles: {
+  shipments: {
     total: number;
     active: number;
-    by_status: Partial<Record<VehicleStatus, number>>;
+    by_status: Partial<Record<ShipmentStatus, number>>;
   };
   financials: {
     total_billed: number;
@@ -235,7 +223,7 @@ export interface DashboardData {
     id: number;
     action: string;
     entity_type: string;
-    vehicle_id?: number;
+    shipment_id?: number;
     created_at: string;
   }>;
 }

@@ -1,5 +1,5 @@
 """
-Documents — scoped to the caller's organisation via the parent vehicle.
+Documents — scoped to the caller's organisation via the parent shipment.
 Staff+ upload; managers+ delete.
 """
 from typing import List
@@ -13,19 +13,19 @@ from app.core.tenancy import get_owned
 from app.database import get_db
 from app.models.document import Document, DocumentType
 from app.models.user import User
-from app.models.vehicle import Vehicle
+from app.models.shipment import Shipment
 from app.models.webhook import WebhookEvent
 from app.schemas.document import DocumentOut
 from app.services.audit_service import log_action
 from app.services.file_service import get_file_path, save_upload
-from app.services.webhook_service import dispatch_event
+from app.services.webhook_service import dispatch_event, shipment_ref
 
-router = APIRouter(prefix="/vehicles/{vehicle_id}/documents", tags=["documents"], dependencies=[Depends(writes_need_live_plan)])
+router = APIRouter(prefix="/shipments/{shipment_id}/documents", tags=["documents"], dependencies=[Depends(writes_need_live_plan)])
 
 
-def _get_doc(db: Session, vehicle_id: int, doc_id: int, user: User) -> Document:
+def _get_doc(db: Session, shipment_id: int, doc_id: int, user: User) -> Document:
     doc = db.query(Document).filter(
-        Document.id == doc_id, Document.vehicle_id == vehicle_id,
+        Document.id == doc_id, Document.shipment_id == shipment_id,
         Document.organisation_id == user.organisation_id,
     ).first()
     if not doc:
@@ -34,43 +34,43 @@ def _get_doc(db: Session, vehicle_id: int, doc_id: int, user: User) -> Document:
 
 
 @router.get("", response_model=List[DocumentOut])
-def list_documents(vehicle_id: int, db: Session = Depends(get_db), user: User = Depends(current_member)):
-    get_owned(db, Vehicle, vehicle_id, user, "Vehicle")
+def list_documents(shipment_id: int, db: Session = Depends(get_db), user: User = Depends(current_member)):
+    get_owned(db, Shipment, shipment_id, user, "Shipment")
     return db.query(Document).filter(
-        Document.vehicle_id == vehicle_id, Document.organisation_id == user.organisation_id
+        Document.shipment_id == shipment_id, Document.organisation_id == user.organisation_id
     ).order_by(Document.created_at.desc()).all()
 
 
 @router.post("", response_model=DocumentOut, status_code=status.HTTP_201_CREATED)
 async def upload_document(
-    vehicle_id: int, request: Request, background_tasks: BackgroundTasks, file: UploadFile,
+    shipment_id: int, request: Request, background_tasks: BackgroundTasks, file: UploadFile,
     doc_type: DocumentType = Form(...), notes: str = Form("", max_length=2000),
     db: Session = Depends(get_db), user: User = Depends(current_member),
 ):
-    vehicle = get_owned(db, Vehicle, vehicle_id, user, "Vehicle")
-    meta = await save_upload(file, subfolder=f"org_{user.organisation_id}/vehicle_{vehicle_id}")
+    shipment = get_owned(db, Shipment, shipment_id, user, "Shipment")
+    meta = await save_upload(file, subfolder=f"org_{user.organisation_id}/shipment_{shipment_id}")
 
     doc = Document(
-        organisation_id=user.organisation_id, vehicle_id=vehicle_id, doc_type=doc_type,
+        organisation_id=user.organisation_id, shipment_id=shipment_id, doc_type=doc_type,
         filename=meta["filename"], stored_filename=meta["stored_filename"], file_path=meta["file_path"],
         mime_type=meta["mime_type"], file_size_bytes=meta["file_size_bytes"],
         notes=notes or None, uploaded_by_id=user.id,
     )
     db.add(doc)
-    log_action(db, "document.uploaded", "document", vehicle_id=vehicle_id, user=user,
+    log_action(db, "document.uploaded", "document", shipment_id=shipment_id, user=user,
                ip_address=get_client_ip(request),
                changes={"doc_type": doc_type.value, "filename": meta["filename"]})
     db.commit()
     db.refresh(doc)
 
     background_tasks.add_task(dispatch_event, user.organisation_id, WebhookEvent.DOCUMENT_UPLOADED,
-                              {"vehicle_id": vehicle_id, "vin": vehicle.vin, "doc_type": doc_type.value})
+                              {**shipment_ref(shipment), "doc_type": doc_type.value})
     return doc
 
 
 @router.get("/{doc_id}/download")
-def download_document(vehicle_id: int, doc_id: int, db: Session = Depends(get_db), user: User = Depends(current_member)):
-    doc = _get_doc(db, vehicle_id, doc_id, user)
+def download_document(shipment_id: int, doc_id: int, db: Session = Depends(get_db), user: User = Depends(current_member)):
+    doc = _get_doc(db, shipment_id, doc_id, user)
     path = get_file_path(doc.file_path)
     if not path.exists():
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
@@ -80,11 +80,11 @@ def download_document(vehicle_id: int, doc_id: int, db: Session = Depends(get_db
 
 @router.delete("/{doc_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_document(
-    vehicle_id: int, doc_id: int, request: Request,
+    shipment_id: int, doc_id: int, request: Request,
     db: Session = Depends(get_db), user: User = Depends(require_manager),
 ):
-    doc = _get_doc(db, vehicle_id, doc_id, user)
-    log_action(db, "document.deleted", "document", vehicle_id=vehicle_id, user=user,
+    doc = _get_doc(db, shipment_id, doc_id, user)
+    log_action(db, "document.deleted", "document", shipment_id=shipment_id, user=user,
                ip_address=get_client_ip(request), changes={"filename": doc.filename})
     db.delete(doc)
     db.commit()

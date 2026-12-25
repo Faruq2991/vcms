@@ -31,7 +31,7 @@ const DOC_TYPE_LABELS: Record<DocumentType, string> = {
   other: 'Other',
 };
 
-export default function DocumentsTab({ vehicleId }: { vehicleId: number }) {
+export default function DocumentsTab({ shipmentId }: { shipmentId: number }) {
   const queryClient = useQueryClient();
   const { user } = useAuth();
   const readOnly = useReadOnly();
@@ -41,8 +41,8 @@ export default function DocumentsTab({ vehicleId }: { vehicleId: number }) {
   const [uploadError, setUploadError] = useState('');
 
   const { data: docs, isLoading } = useQuery<Document[]>({
-    queryKey: ['documents', vehicleId],
-    queryFn: () => api.get(`/vehicles/${vehicleId}/documents`).then((r) => r.data),
+    queryKey: ['documents', shipmentId],
+    queryFn: () => api.get(`/shipments/${shipmentId}/documents`).then((r) => r.data),
   });
 
   const uploadMutation = useMutation({
@@ -50,26 +50,26 @@ export default function DocumentsTab({ vehicleId }: { vehicleId: number }) {
       const form = new FormData();
       form.append('file', file);
       form.append('doc_type', docType);
-      return api.post(`/vehicles/${vehicleId}/documents`, form, {
+      return api.post(`/shipments/${shipmentId}/documents`, form, {
         headers: { 'Content-Type': 'multipart/form-data' },
       });
     },
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['documents', vehicleId] });
+      queryClient.invalidateQueries({ queryKey: ['documents', shipmentId] });
       setUploadError('');
     },
     onError: (e) => setUploadError(errorText(e)),
   });
 
   const deleteMutation = useMutation({
-    mutationFn: (docId: number) => api.delete(`/vehicles/${vehicleId}/documents/${docId}`),
-    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['documents', vehicleId] }),
+    mutationFn: (docId: number) => api.delete(`/shipments/${shipmentId}/documents/${docId}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['documents', shipmentId] }),
   });
 
   // Fetched through the API client so the access token is sent; a plain link can't do that.
   const download = async (doc: Document) => {
     try {
-      const res = await api.get(`/vehicles/${vehicleId}/documents/${doc.id}/download`, { responseType: 'blob' });
+      const res = await api.get(`/shipments/${shipmentId}/documents/${doc.id}/download`, { responseType: 'blob' });
       const url = URL.createObjectURL(res.data);
       const a = window.document.createElement('a');
       a.href = url;

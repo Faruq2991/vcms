@@ -28,7 +28,7 @@ class Document(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     organisation_id = Column(Integer, ForeignKey("organisations.id", ondelete="CASCADE"), nullable=False, index=True)
-    vehicle_id = Column(Integer, ForeignKey("vehicles.id", ondelete="CASCADE"), nullable=False, index=True)
+    shipment_id = Column(Integer, ForeignKey("shipments.id", ondelete="CASCADE"), nullable=False, index=True)
 
     doc_type = Column(Enum(DocumentType), nullable=False)
     filename = Column(String(255), nullable=False)       # Original filename
@@ -43,5 +43,5 @@ class Document(Base):
     created_at = Column(DateTime(timezone=True), server_default=func.now())
 
     # Relationships
-    vehicle = relationship("Vehicle", back_populates="documents")
+    shipment = relationship("Shipment", back_populates="documents")
     uploaded_by = relationship("User")

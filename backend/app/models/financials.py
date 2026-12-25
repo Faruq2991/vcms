@@ -1,5 +1,5 @@
 """
-Financials model — one record per vehicle.
+Financials model — one record per shipment.
 Tracks all costs and payments. Immutable payment history via PaymentRecord.
 """
 from decimal import Decimal
@@ -17,7 +17,7 @@ class Financials(Base):
 
     id = Column(Integer, primary_key=True, index=True)
     organisation_id = Column(Integer, ForeignKey("organisations.id", ondelete="CASCADE"), nullable=False, index=True)
-    vehicle_id = Column(Integer, ForeignKey("vehicles.id", ondelete="CASCADE"), nullable=False, unique=True)
+    shipment_id = Column(Integer, ForeignKey("shipments.id", ondelete="CASCADE"), nullable=False, unique=True)
 
     # Costs (what we charge the client)
     customs_duty = Column(Numeric(12, 2), default=0)
@@ -36,7 +36,7 @@ class Financials(Base):
     updated_at = Column(DateTime(timezone=True), server_default=func.now(), onupdate=func.now())
 
     # Relationships
-    vehicle = relationship("Vehicle", back_populates="financials")
+    shipment = relationship("Shipment", back_populates="financials")
     payments = relationship("PaymentRecord", back_populates="financials", cascade="all, delete-orphan", order_by="PaymentRecord.paid_at")
 
 

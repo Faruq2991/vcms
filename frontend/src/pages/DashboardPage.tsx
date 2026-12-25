@@ -75,9 +75,9 @@ export default function DashboardPage() {
       <Grid container spacing={2} mb={3}>
         <Grid item xs={12} sm={6} md={3}>
           <KpiCard
-            title="Total Vehicles"
-            value={data.vehicles.total}
-            subtitle={`${data.vehicles.active} active`}
+            title="Total Shipments"
+            value={data.shipments.total}
+            subtitle={`${data.shipments.active} active`}
             icon={<DirectionsCarIcon />}
             color="primary.main"
           />
@@ -113,9 +113,9 @@ export default function DashboardPage() {
         <Grid item xs={12} md={6}>
           <Card>
             <CardContent>
-              <Typography variant="h6" mb={2}>Vehicles by Status</Typography>
+              <Typography variant="h6" mb={2}>Shipments by Status</Typography>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                {Object.entries(data.vehicles.by_status).map(([status, count]) => (
+                {Object.entries(data.shipments.by_status).map(([status, count]) => (
                   <Chip
                     key={status}
                     label={`${status.replace(/_/g, ' ')}: ${count}`}
