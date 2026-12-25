@@ -4,8 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Autocomplete, Box, Button, ButtonBase, CircularProgress, MenuItem, TextField, Typography } from '@mui/material';
 import { api } from '../services/api';
 import { useReadOnly } from '../hooks/useAuth';
-import type { Port, Shipment, Vehicle } from '../types';
-import { cleanContainer, cleanVin, containerProblem, vinProblem } from '../shipments';
+import type { Port, Shipment, Stage, Vehicle } from '../types';
+import { STAGES, cleanContainer, cleanVin, containerProblem, stagesFor, vinProblem } from '../shipments';
 import { Panel, errorText } from '../components/platform/shared';
 
 interface CarForm { key: number; vin: string; make: string; model: string; year: string; color: string }
@@ -79,9 +79,13 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
   const [f, setF] = useState({
     port: existing?.port ?? '', terminal: existing?.terminal ?? '', bl_number: existing?.bl_number ?? '', arrival_date: existing?.arrival_date ?? '',
     expected_delivery: existing?.expected_delivery ?? '', client_name: existing?.client_name ?? '', client_phone: existing?.client_phone ?? '',
-    client_email: existing?.client_email ?? '', notes: existing?.notes ?? '',
+    client_email: existing?.client_email ?? '', notes: existing?.notes ?? '', paar_number: existing?.paar_number ?? '',
   });
+  const [chosenStage, setChosenStage] = useState<Stage | ''>('');
   const [problem, setProblem] = useState('');
+  const stageOptions = stagesFor(boxes.length > 0);
+  // Until the person picks one: a container starts at PAAR, a vehicle at arrival.
+  const stage = chosenStage && stageOptions.includes(chosenStage) ? chosenStage : stageOptions[0];
   const field = (k: keyof typeof f, label: string, extra: object = {}) => (
     <TextField margin="dense" label={label} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} {...extra} />
   );
@@ -89,7 +93,7 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
   const save = useMutation({
     mutationFn: () => {
       const body = { ...f, vehicles: cars.map(carBody), containers: boxes.map((b) => ({ number: b.number, size: b.size, cargo_description: b.cargo, vehicles: b.cars.map(carBody) })) };
-      return existing ? api.patch<Shipment>(`/shipments/${existing.id}`, body) : api.post<Shipment>('/shipments', body);
+      return existing ? api.patch<Shipment>(`/shipments/${existing.id}`, body) : api.post<Shipment>('/shipments', { ...body, stage });
     },
     onSuccess: (r) => {
       for (const key of ['shipments', 'dashboard', 'ports']) qc.invalidateQueries({ queryKey: [key] });
@@ -142,6 +146,16 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
         <Choice title={boxes.length ? 'Add another container' : 'Add a container'} text="It holds vehicles, or any other cargo." onClick={() => setBoxes([...boxes, newBox()])} />
       </Box>
 
+      {(!existing || boxes.length > 0) && (cars.length > 0 || boxes.length > 0) && (
+        <Panel title="Progress">
+          <Box sx={two}>
+            {!existing && <TextField select margin="dense" label="Current stage" value={stage} onChange={(e) => setChosenStage(e.target.value as Stage)} helperText={STAGES[stage].meaning}>
+              {stageOptions.map((s) => <MenuItem key={s} value={s}>{STAGES[s].label}</MenuItem>)}
+            </TextField>}
+            {boxes.length > 0 && field('paar_number', 'PAAR number', { inputProps: { maxLength: 50 }, helperText: 'Add it once the PAAR is issued' })}
+          </Box>
+        </Panel>
+      )}
       <Panel title="Arrival">
         <Box sx={two}>
           <Autocomplete options={portOptions} groupBy={(p) => p.group} getOptionLabel={(p) => p.name} value={port} isOptionEqualToValue={(a, b) => a.name === b.name}
@@ -152,7 +166,7 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
             renderInput={(p) => <TextField {...p} margin="dense" label="Terminal" helperText={port ? 'Not in the list? Type its name.' : 'Choose the port first'} inputProps={{ ...p.inputProps, maxLength: 100 }} />} />
           {field('bl_number', 'Bill of lading number', { inputProps: { maxLength: 100 } })}
           <Box sx={{ display: { xs: 'none', sm: 'block' } }} />
-          {field('arrival_date', 'Arrival date', { type: 'date', InputLabelProps: { shrink: true } })}
+          {field('arrival_date', 'Arrival date', { helperText: 'Or the expected date, if the ship is still on its way', type: 'date', InputLabelProps: { shrink: true } })}
           {field('expected_delivery', 'Expected delivery', { type: 'date', InputLabelProps: { shrink: true } })}
         </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>You can upload the bill of lading itself under Documents once this is saved.</Typography>

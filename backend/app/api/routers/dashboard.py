@@ -8,7 +8,7 @@ from app.database import get_db
 from app.models.audit_log import AuditLog
 from app.models.financials import Financials, PaymentRecord
 from app.models.user import User
-from app.models.shipment import Shipment, ShipmentStatus
+from app.models.shipment import Shipment, ShipmentStage
 
 router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 
@@ -17,12 +17,12 @@ router = APIRouter(prefix="/dashboard", tags=["dashboard"])
 def get_dashboard(db: Session = Depends(get_db), user: User = Depends(current_member)):
     org = user.organisation_id
 
-    status_counts = dict(
-        db.query(Shipment.status, func.count(Shipment.id))
-        .filter(Shipment.organisation_id == org).group_by(Shipment.status).all()
+    stage_counts = dict(
+        db.query(Shipment.stage, func.count(Shipment.id))
+        .filter(Shipment.organisation_id == org).group_by(Shipment.stage).all()
     )
-    total = sum(status_counts.values())
-    active = total - status_counts.get(ShipmentStatus.DELIVERED, 0)
+    total = sum(stage_counts.values())
+    active = total - stage_counts.get(ShipmentStage.PICKED_UP, 0)
 
     billed = db.query(func.sum(
         Financials.customs_duty + Financials.clearing_fee + Financials.port_charges
@@ -36,7 +36,8 @@ def get_dashboard(db: Session = Depends(get_db), user: User = Depends(current_me
 
     return {
         "shipments": {"total": total, "active": active,
-                     "by_status": {k.value: v for k, v in status_counts.items()}},
+                     "stuck": db.query(func.count(Shipment.id)).filter(Shipment.organisation_id == org, Shipment.stuck_filter()).scalar(),
+                     "by_stage": {k.value: v for k, v in stage_counts.items()}},
         "financials": {"total_billed": float(billed), "total_paid": float(paid),
                        "outstanding": float(billed) - float(paid)},
         "recent_activity": [

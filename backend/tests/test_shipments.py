@@ -37,7 +37,7 @@ def test_several_containers_and_loose_vehicles_together(client):
 
 def test_editing_keeps_what_is_not_sent(client):
     h = signup(client, "o@a.example.com")
-    s = create(client, h, vehicles=[car(V1)], containers=[box(vehicles=[car(V2)])], notes="Handle with care")
+    s = create(client, h, vehicles=[car(V1)], containers=[box(vehicles=[car(V2)])], notes="Handle with care", stage="arrived")
     url = f"/api/shipments/{s['id']}"
     r = client.patch(url, json={"client_name": "New Client"}, headers=h).json()
     assert r["client_name"] == "New Client" and r["notes"] == "Handle with care" and len(r["containers"]) == 1
@@ -63,7 +63,7 @@ def test_bad_input_rejected(client):
     for change in bad:
         assert client.post("/api/shipments", json=shipment_payload(**change), headers=h).status_code == 422, change
     s = create(client, h)
-    for change in ({"vehicles": []}, {"client_name": ""}, {"port": "Atlantis"}, {"status": "nope"}):
+    for change in ({"vehicles": []}, {"client_name": ""}, {"port": "Atlantis"}, {"stage": "released"}):
         assert client.patch(f"/api/shipments/{s['id']}", json=change, headers=h).status_code == 422, change
     assert client.get(f"/api/shipments/{s['id']}", headers=h).json()["client_name"] == "Client X"
 

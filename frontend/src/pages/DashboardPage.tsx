@@ -16,7 +16,9 @@ import {
 import DirectionsCarIcon from '@mui/icons-material/DirectionsCar';
 import AttachMoneyIcon from '@mui/icons-material/AttachMoney';
 import WarningAmberIcon from '@mui/icons-material/WarningAmber';
+import { Link } from 'react-router-dom';
 import { api } from '../services/api';
+import { STAGES, STAGE_ORDER } from '../shipments';
 import type { DashboardData } from '../types';
 import { formatDistanceToNow } from 'date-fns';
 
@@ -57,15 +59,6 @@ export default function DashboardPage() {
   if (isLoading) return <Box display="flex" justifyContent="center" mt={8}><CircularProgress /></Box>;
   if (error) return <Alert severity="error">Failed to load dashboard</Alert>;
   if (!data) return null;
-
-  const statusColors: Record<string, string> = {
-    arrived: 'info',
-    under_inspection: 'warning',
-    customs_hold: 'error',
-    cleared: 'success',
-    released: 'success',
-    delivered: 'default',
-  };
 
   return (
     <Box>
@@ -113,16 +106,12 @@ export default function DashboardPage() {
         <Grid item xs={12} md={6}>
           <Card>
             <CardContent>
-              <Typography variant="h6" mb={2}>Shipments by Status</Typography>
+              <Typography variant="h6" mb={2}>Shipments by Stage</Typography>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-                {Object.entries(data.shipments.by_status).map(([status, count]) => (
-                  <Chip
-                    key={status}
-                    label={`${status.replace(/_/g, ' ')}: ${count}`}
-                    color={(statusColors[status] as 'info' | 'warning' | 'error' | 'success' | 'default') || 'default'}
-                    variant="outlined"
-                  />
+                {STAGE_ORDER.filter((k) => data.shipments.by_stage[k]).map((k) => (
+                  <Chip key={k} clickable component={Link} to={`/shipments?show=${k}`} label={`${STAGES[k].label}: ${data.shipments.by_stage[k]}`} variant="outlined" />
                 ))}
+                {data.shipments.stuck > 0 && <Chip clickable component={Link} to="/shipments?show=stuck" color="warning" label={`Stuck: ${data.shipments.stuck}`} />}
               </Box>
             </CardContent>
           </Card>

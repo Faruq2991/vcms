@@ -132,7 +132,9 @@ export interface User {
   created_at: string;
 }
 
-export type ShipmentStatus = 'arrived' | 'under_inspection' | 'customs_hold' | 'cleared' | 'released' | 'delivered';
+export type Stage = 'paar_applied' | 'paar_approved' | 'arrived' | 'duty_paid' | 'examination' | 'released' | 'picked_up';
+
+export interface StageChange { from_stage: Stage | null; to_stage: Stage; reason: string | null; by: string | null; changed_at: string }
 
 export interface Vehicle { vin: string; make: string; model: string; year: number; color?: string | null }
 
@@ -142,8 +144,9 @@ export interface ShipmentListItem {
   id: number;
   title: string;
   contents: string;
-  status: ShipmentStatus;
-  status_changed_at: string;
+  stage: Stage;
+  stage_changed_at: string;
+  is_stuck: boolean;
   client_name: string;
   port: string;
   terminal?: string | null;
@@ -156,6 +159,8 @@ export interface Shipment extends ShipmentListItem {
   expected_delivery?: string | null;
   vehicles: Vehicle[];
   containers: Container[];
+  paar_number?: string | null;
+  history: StageChange[];
   client_phone?: string | null;
   client_email?: string | null;
   notes?: string | null;
@@ -217,7 +222,8 @@ export interface DashboardData {
   shipments: {
     total: number;
     active: number;
-    by_status: Partial<Record<ShipmentStatus, number>>;
+    stuck: number;
+    by_stage: Partial<Record<Stage, number>>;
   };
   financials: {
     total_billed: number;

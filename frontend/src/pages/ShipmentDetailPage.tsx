@@ -1,12 +1,12 @@
 import { useState } from 'react';
 import { Link as RouterLink, useParams } from 'react-router-dom';
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Box, Button, CircularProgress, Link, MenuItem, Tab, Tabs, TextField, Typography } from '@mui/material';
+import { useQuery } from '@tanstack/react-query';
+import { Alert, Box, Button, CircularProgress, Link, Tab, Tabs, Typography } from '@mui/material';
 import { api } from '../services/api';
 import { useReadOnly } from '../hooks/useAuth';
-import type { Shipment, ShipmentStatus, Vehicle } from '../types';
-import { SHIPMENT_STATUS, STATUS_ORDER } from '../shipments';
-import StatusLabel from '../components/StatusLabel';
+import type { Shipment, Vehicle } from '../types';
+import { STAGES, howLong } from '../shipments';
+import StageProgress from '../components/StageProgress';
 import FinancialsTab from '../components/FinancialsTab';
 import DocumentsTab from '../components/DocumentsTab';
 import { Panel, day, errorText } from '../components/platform/shared';
@@ -30,19 +30,9 @@ function Car({ v }: { v: Vehicle }) {
 
 export default function ShipmentDetailPage() {
   const { id } = useParams();
-  const qc = useQueryClient();
   const readOnly = useReadOnly();
   const [tab, setTab] = useState(0);
   const { data: s, isLoading, error } = useQuery<Shipment>({ queryKey: ['shipment', id], queryFn: () => api.get(`/shipments/${id}`).then((r) => r.data) });
-  const setStatus = useMutation({
-    mutationFn: (status: ShipmentStatus) => api.patch<Shipment>(`/shipments/${id}`, { status }),
-    onSuccess: (r) => {
-      qc.setQueryData(['shipment', id], r.data);
-      qc.invalidateQueries({ queryKey: ['shipments'] });
-      qc.invalidateQueries({ queryKey: ['dashboard'] });
-    },
-  });
-
   if (isLoading) return <Box display="flex" justifyContent="center" mt={8}><CircularProgress /></Box>;
   if (error || !s) return <Alert severity="error">{errorText(error)}</Alert>;
 
@@ -54,19 +44,12 @@ export default function ShipmentDetailPage() {
           <Typography variant="h4" component="h1" sx={{ overflowWrap: 'anywhere' }}>{s.title}</Typography>
           <Typography color="text.secondary">For {s.client_name}</Typography>
         </Box>
-        {readOnly ? <StatusLabel status={s.status} /> : (
-          <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }}>
-            <TextField select size="small" label="Status" value={s.status} disabled={setStatus.isPending} onChange={(e) => setStatus.mutate(e.target.value as ShipmentStatus)} sx={{ minWidth: 180 }}>
-              {STATUS_ORDER.map((k) => <MenuItem key={k} value={k}>{SHIPMENT_STATUS[k].label}</MenuItem>)}
-            </TextField>
-            <Button variant="outlined" component={RouterLink} to={`/shipments/${s.id}/edit`}>Edit details</Button>
-          </Box>
-        )}
+        {!readOnly && <Button variant="outlined" component={RouterLink} to={`/shipments/${s.id}/edit`}>Edit details</Button>}
       </Box>
-      {setStatus.isError && <Alert severity="error" sx={{ mt: 2 }}>{errorText(setStatus.error)}</Alert>}
+      <StageProgress shipment={s} />
 
-      <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ my: 2.5 }}>
-        <Tab label="Details" /><Tab label="Documents" /><Tab label="Costs and payments" />
+      <Tabs value={tab} variant="scrollable" allowScrollButtonsMobile onChange={(_, v) => setTab(v)} sx={{ mb: 2.5 }}>
+        <Tab label="Details" /><Tab label="Documents" /><Tab label="Costs and payments" /><Tab label="History" />
       </Tabs>
 
       {tab === 0 && (
@@ -85,7 +68,7 @@ export default function ShipmentDetailPage() {
           </Box>
           <Box sx={{ minWidth: 0 }}>
             <Panel title="Arrival">
-              <Info rows={[['Port', s.port], ['Terminal', s.terminal], ['Bill of lading', s.bl_number],
+              <Info rows={[['Port', s.port], ['Terminal', s.terminal], ['Bill of lading', s.bl_number], ...(s.containers.length ? [['PAAR number', s.paar_number] as [string, string | null | undefined]] : []),
                 ['Arrival date', s.arrival_date && day(s.arrival_date)], ['Expected delivery', s.expected_delivery && day(s.expected_delivery)]]} />
             </Panel>
             <Panel title="Client"><Info rows={[['Name', s.client_name], ['Phone', s.client_phone], ['Email', s.client_email]]} /></Panel>
@@ -95,6 +78,22 @@ export default function ShipmentDetailPage() {
       )}
       {tab === 1 && <DocumentsTab shipmentId={s.id} />}
       {tab === 2 && <FinancialsTab shipmentId={s.id} />}
+      {tab === 3 && (
+        <Panel title="Stage history" note="Every move is recorded and can't be edited.">
+          {s.history.map((h, i) => {
+            const until = i === 0 ? (s.stage === 'picked_up' ? null : Date.now()) : s.history[i - 1].changed_at;
+            return (
+              <Box key={h.changed_at + h.to_stage} sx={{ py: 1.25, borderTop: '1px solid', borderColor: 'divider' }}>
+                <Typography sx={{ fontWeight: 600 }}>{STAGES[h.to_stage].label}{until && <Typography component="span" color="text.secondary"> for {howLong(h.changed_at, until)}{i === 0 && ' so far'}</Typography>}</Typography>
+                {h.reason && <Typography variant="body2">{h.reason}</Typography>}
+                <Typography variant="body2" color="text.secondary">
+                  {new Date(h.changed_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}{h.by && ` by ${h.by}`}{h.from_stage && `, from ${STAGES[h.from_stage].label}`}
+                </Typography>
+              </Box>
+            );
+          })}
+        </Panel>
+      )}
     </Box>
   );
 }

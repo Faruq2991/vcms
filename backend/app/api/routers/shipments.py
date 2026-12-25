@@ -15,11 +15,13 @@ from app.core.security import current_member, get_client_ip, require_manager, wr
 from app.core.tenancy import get_owned
 from app.database import get_db
 from app.models.financials import Financials
-from app.models.shipment import Container, Shipment, ShipmentStatus, Vehicle
+from app.models.shipment import PAAR_STAGES, STAGES, Container, Shipment, ShipmentStage, StageChange, Vehicle
 from app.models.user import User
 from app.models.webhook import WebhookEvent
 from app.reference.ports import PORT_NAMES
-from app.schemas.shipment import ContainerOut, ShipmentIn, ShipmentListOut, ShipmentOut, ShipmentUpdate, VehicleOut
+from app.schemas.shipment import (
+    ContainerOut, ShipmentCreate, ShipmentIn, ShipmentListOut, ShipmentOut, ShipmentUpdate, StageIn, VehicleOut,
+)
 from app.services.audit_service import log_action
 from app.services.webhook_service import dispatch_event, shipment_ref
 
@@ -46,7 +48,7 @@ def _check_vins(db: Session, org_id: int, data: ShipmentIn, shipment_id: Optiona
 def _apply(shipment: Shipment, data: ShipmentIn) -> None:
     """Match containers by number and cars by VIN, so unchanged ones keep their rows."""
     org_id = shipment.organisation_id
-    for field, value in data.model_dump(exclude={"vehicles", "containers"}).items():
+    for field, value in data.model_dump(include=set(ShipmentIn.model_fields) - {"vehicles", "containers"}).items():
         setattr(shipment, field, value)
     old_cars = {v.vin: v for v in shipment.vehicles}
     old_boxes = {c.number: c for c in shipment.containers}
@@ -85,7 +87,8 @@ def _plain(value):
 
 @router.get("", response_model=List[ShipmentListOut])
 def list_shipments(
-    status_filter: Optional[ShipmentStatus] = Query(None, alias="status"),
+    stage: Optional[ShipmentStage] = None,
+    stuck: bool = Query(False, description="Only shipments that have been in one stage too long, longest first"),
     search: Optional[str] = Query(None, max_length=100, description="VIN, make, model, client, BL or container number"),
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
@@ -94,8 +97,10 @@ def list_shipments(
 ):
     q = db.query(Shipment).options(
         selectinload(Shipment.vehicles), selectinload(Shipment.containers)).filter(Shipment.organisation_id == user.organisation_id)
-    if status_filter:
-        q = q.filter(Shipment.status == status_filter)
+    if stage:
+        q = q.filter(Shipment.stage == stage)
+    if stuck:
+        q = q.filter(Shipment.stuck_filter())
     if search and search.strip():
         term = f"%{_escape_like(search.strip())}%"
         like = lambda column: column.ilike(term, escape="\\")
@@ -104,18 +109,21 @@ def list_shipments(
             | Shipment.containers.any(like(Container.number) | like(Container.cargo_description))
             | Shipment.vehicles.any(like(Vehicle.vin) | like(Vehicle.make) | like(Vehicle.model))
         )
-    return q.order_by(Shipment.created_at.desc(), Shipment.id.desc()).offset(skip).limit(limit).all()
+    order = (Shipment.stage_changed_at, Shipment.id) if stuck else (Shipment.created_at.desc(), Shipment.id.desc())
+    return q.order_by(*order).offset(skip).limit(limit).all()
 
 
 @router.post("", response_model=ShipmentOut, status_code=status.HTTP_201_CREATED)
 def create_shipment(
-    payload: ShipmentIn, request: Request, background_tasks: BackgroundTasks,
+    payload: ShipmentCreate, request: Request, background_tasks: BackgroundTasks,
     db: Session = Depends(get_db), user: User = Depends(current_member),
 ):
     org_id = user.organisation_id
     _check_port(payload.port)
     _check_vins(db, org_id, payload)
-    shipment = Shipment(organisation_id=org_id)
+    now = datetime.now(timezone.utc)
+    shipment = Shipment(organisation_id=org_id, stage=payload.stage, stage_changed_at=now)
+    shipment.history = [StageChange(organisation_id=org_id, to_stage=payload.stage, changed_by_id=user.id, changed_at=now)]
     _apply(shipment, payload)
     db.add(shipment)
     try:
@@ -147,12 +155,17 @@ def update_shipment(
     before = _snapshot(shipment)
     details = {k: v for k, v in (payload.model_extra or {}).items() if k in ShipmentIn.model_fields}
     changes = {}
+    if "stage" in (payload.model_extra or {}):
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Use the stage endpoint to move a shipment")
 
     if details:
         try:
             data = ShipmentIn.model_validate({**before, **details})
         except ValidationError as exc:
             raise RequestValidationError([{**e, "loc": ("body", *e["loc"])} for e in exc.errors(include_context=False)])
+        if not data.containers and shipment.stage in PAAR_STAGES:
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                detail="This shipment is at a PAAR stage, which needs a container. Move it to Arrived first.")
         if data.port != shipment.port:
             _check_port(data.port)
         _check_vins(db, user.organisation_id, data, shipment.id)
@@ -161,31 +174,50 @@ def update_shipment(
         changes = {f: {"from": _plain(before[f]), "to": _plain(after[f])}
                    for f in after if _plain(before[f]) != _plain(after[f])}
 
-    old_status = shipment.status
-    if payload.status is not None and payload.status != old_status:
-        shipment.status = payload.status
-        shipment.status_changed_at = datetime.now(timezone.utc)
-        changes["status"] = {"from": old_status.value, "to": payload.status.value}
-
     if changes:
-        only_status = set(changes) == {"status"}
-        log_action(db, "shipment.status_changed" if only_status else "shipment.updated", "shipment",
-                   entity_id=shipment.id, shipment_id=shipment.id, user=user, changes=changes,
-                   ip_address=get_client_ip(request))
+        log_action(db, "shipment.updated", "shipment", entity_id=shipment.id, shipment_id=shipment.id,
+                   user=user, changes=changes, ip_address=get_client_ip(request))
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A VIN is already on another shipment")
     db.refresh(shipment)
+    return shipment
 
-    if "status" in changes:
-        ref = shipment_ref(shipment)
-        background_tasks.add_task(dispatch_event, user.organisation_id, WebhookEvent.SHIPMENT_STATUS_CHANGED,
-                                  {**ref, "old_status": old_status.value, "new_status": shipment.status.value})
-        if shipment.status == ShipmentStatus.DELIVERED:
-            background_tasks.add_task(dispatch_event, user.organisation_id, WebhookEvent.SHIPMENT_DELIVERED,
-                                      {**ref, "client_name": shipment.client_name})
+
+@router.post("/{shipment_id}/stage", response_model=ShipmentOut)
+def move_stage(
+    shipment_id: int, payload: StageIn, request: Request, background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db), user: User = Depends(current_member),
+):
+    """Move to any later stage, or back with a reason. Every move is kept in the shipment's history."""
+    get_owned(db, Shipment, shipment_id, user, "Shipment")
+    # Hold the row so two people moving it at once are recorded one after the other.
+    shipment = db.query(Shipment).filter(Shipment.id == shipment_id).populate_existing().with_for_update().one()
+    old, new = shipment.stage, payload.stage
+    if new == old:
+        return shipment
+    if new in PAAR_STAGES and not shipment.containers:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="PAAR stages apply only to containers")
+    if STAGES.index(new) < STAGES.index(old) and not payload.reason:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Give a reason for moving the shipment back")
+
+    shipment.stage, shipment.stage_changed_at = new, datetime.now(timezone.utc)
+    db.add(StageChange(organisation_id=shipment.organisation_id, shipment_id=shipment.id, from_stage=old, to_stage=new,
+                       reason=payload.reason, changed_by_id=user.id, changed_at=shipment.stage_changed_at))
+    log_action(db, "shipment.stage_changed", "shipment", entity_id=shipment.id, shipment_id=shipment.id, user=user,
+               ip_address=get_client_ip(request),
+               changes={"stage": {"from": old.value, "to": new.value}, **({"reason": payload.reason} if payload.reason else {})})
+    db.commit()
+    db.refresh(shipment)
+
+    ref = shipment_ref(shipment)
+    background_tasks.add_task(dispatch_event, user.organisation_id, WebhookEvent.SHIPMENT_STAGE_CHANGED,
+                              {**ref, "old_stage": old.value, "new_stage": new.value, "reason": payload.reason})
+    if new == ShipmentStage.PICKED_UP:
+        background_tasks.add_task(dispatch_event, user.organisation_id, WebhookEvent.SHIPMENT_PICKED_UP,
+                                  {**ref, "client_name": shipment.client_name})
     return shipment
 
 

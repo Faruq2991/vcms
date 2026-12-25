@@ -373,3 +373,22 @@ The old vehicles table becomes shipments, so every document, cost and payment st
 
 ## Not included
 Login tokens are still kept in the browser's storage. Moving them to HTTP-only cookies, as the design document asks, is still to do.
+
+---
+
+# Addendum — Step 6: Clearing stages and the stuck flag (December 25, 2026)
+
+## Rules, as confirmed by the product owner
+- Order: PAAR applied, PAAR approved, arrived, duty paid, examination, released, picked up.
+- **PAAR applies only to containers.** A shipment of vehicles on their own starts at Arrived and never shows a PAAR stage or number. The server enforces this.
+- A shipment is **stuck after 24 hours** in one stage. Change it with `STUCK_AFTER_HOURS`.
+
+## Decisions
+- Stages can be skipped forwards, because work is often entered after the fact. Moving back needs a reason.
+- Every move is kept with who, when, how long and why, and can't be edited.
+- Two cases are not counted as stuck: finished shipments, and containers with an approved PAAR whose arrival date is still ahead, since they are only waiting for the ship.
+- A new shipment can start at whatever stage it has really reached.
+- A shipment with both a container and loose vehicles uses the PAAR stages.
+
+## Migration 0006
+Arrived stays; Under inspection and Customs hold become Examination; Cleared and Released become Released; Delivered becomes Picked up. The old label is kept in each shipment's history. "Customs hold" will come back as an issue on the shipment, as the design document describes.

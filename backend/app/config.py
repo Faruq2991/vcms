@@ -64,6 +64,9 @@ class Settings(BaseSettings):
     # --- Two-factor ---
     REQUIRE_TWO_FACTOR: bool = True  # for owners and the platform admin; optional for everyone else
 
+    # --- Shipments ---
+    STUCK_AFTER_HOURS: int = 24  # time in one stage before a shipment is flagged as stuck
+
     # --- Webhooks ---
     WEBHOOK_SECRET: str = ""
 
