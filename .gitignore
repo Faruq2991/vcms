@@ -1,6 +1,8 @@
 .env
 .env.*
-!.env.example
+.gitignore
+IMPLEMENTATION_REPORT.md
+customs-clearing-platform-design.md
 
 __pycache__/
 *.py[cod]
