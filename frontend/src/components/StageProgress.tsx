@@ -1,12 +1,17 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField, Typography } from '@mui/material';
+import { visuallyHidden } from '@mui/utils';
 import CheckIcon from '@mui/icons-material/Check';
+import LocalShippingIcon from '@mui/icons-material/LocalShipping';
 import WarningIcon from '@mui/icons-material/Warning';
 import { api } from '../services/api';
 import { useReadOnly } from '../hooks/useAuth';
 import type { Shipment, Stage } from '../types';
 import { ISSUES, STAGES, STAGE_ORDER, howLong, nextStage, stagesFor } from '../shipments';
+import { CRANE } from '../theme';
+import { CONDITIONS } from './cargo';
+import { steel } from './platform/look';
 import { errorText } from './platform/shared';
 
 export default function StageProgress({ shipment: s }: { shipment: Shipment }) {
@@ -35,17 +40,20 @@ export default function StageProgress({ shipment: s }: { shipment: Shipment }) {
   useEffect(() => { reset(); }, [reset, s.stage, s.open_issues.length]);
 
   return (
-    <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: 1, p: { xs: 2, sm: 2.5 }, my: 2.5 }}>
-      <Box component="ol" sx={{ listStyle: 'none', p: 0, m: 0, display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: { xs: 1, md: '2px' } }}>
+    <Box sx={{ bgcolor: 'background.paper', border: '1px solid', borderColor: 'divider', borderRadius: '10px', p: { xs: 2, sm: 2.5 }, mb: 2.5 }}>
+      <Box component="ol" sx={{ listStyle: 'none', p: 0, m: 0, display: 'flex', flexDirection: { xs: 'column', md: 'row' }, gap: { xs: 1, md: '4px' } }}>
         {steps.map((k) => {
           const i = STAGE_ORDER.indexOf(k);
           const done = i < at || s.stage === 'picked_up';
           const here = i === at;
           return (
-            <Box component="li" key={k} aria-current={here ? 'step' : undefined} sx={{ flex: 1, display: { xs: 'flex', md: 'block' }, alignItems: 'center', gap: 1 }}>
-              <Box sx={{ height: { xs: 20, md: 6 }, width: { xs: 6, md: '100%' }, bgcolor: here && s.is_stuck ? '#B45309' : done || here ? 'primary.main' : '#D3DCE5' }} />
-              <Typography variant="body2" sx={{ mt: { md: 0.75 }, display: 'flex', alignItems: 'center', gap: 0.5, fontWeight: here ? 700 : 400, color: done || here ? 'text.primary' : 'text.secondary' }}>
-                {done && !here && <CheckIcon sx={{ fontSize: 16 }} titleAccess="Done" />}{STAGES[k].label}
+            <Box component="li" key={k} aria-current={here ? 'step' : undefined} sx={{ flex: 1, display: { xs: 'flex', md: 'block' }, alignItems: 'center', gap: 1.25 }}>
+              <Box aria-hidden sx={{ height: { xs: 26, md: 32 }, width: { xs: 44, md: '100%' }, display: 'grid', placeItems: 'center', flexShrink: 0,
+                ...(done || here ? { ...steel, bgcolor: s.stage === 'picked_up' ? CONDITIONS.released.paint : here ? (s.is_stuck ? CONDITIONS.attention.paint : CRANE) : CONDITIONS.moving.paint } : { border: '1px dashed #A9BAC6', borderRadius: '3px' }) }}>
+                {here && s.stage !== 'picked_up' ? (s.is_stuck ? <WarningIcon sx={{ fontSize: 18 }} /> : <LocalShippingIcon sx={{ fontSize: 18 }} />) : done && <CheckIcon sx={{ fontSize: 18 }} />}
+              </Box>
+              <Typography variant="body2" sx={{ mt: { md: 0.75 }, display: 'flex', fontWeight: here ? 700 : 400, color: done || here ? 'text.primary' : 'text.secondary' }}>
+                {STAGES[k].label}{done && !here && <Box component="span" sx={visuallyHidden}>, done</Box>}
               </Typography>
             </Box>
           );

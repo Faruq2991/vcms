@@ -33,7 +33,7 @@ import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import { Mark, NAME } from './Brand';
 import { useAuth } from '../hooks/useAuth';
 import { ThemeProvider } from '@mui/material/styles';
-import { CRANE, NAVY, platformTheme } from '../theme';
+import { CRANE, NAVY, customerTheme, platformTheme } from '../theme';
 import '../platform-type.css';
 import TrialBanner from './TrialBanner';
 
@@ -86,19 +86,18 @@ export default function Layout() {
   const isCurrent = (path: string) => (path === '/' ? location.pathname === '/' : location.pathname.startsWith(path));
   const width = collapsed ? RAIL_WIDTH : DRAWER_WIDTH;
   const slide = { transition: 'width .2s ease', '@media (prefers-reduced-motion: reduce)': { transition: 'none' } };
+  const { band } = platform ? platformTheme : customerTheme;
   const drawerPaper = {
     width: DRAWER_WIDTH, boxSizing: 'border-box', overflowX: 'hidden',
-    ...(platform && {
-      bgcolor: NAVY, color: '#fff', borderRight: 0,
-      '& .MuiList-root': { px: 1.5, pt: 2 },
-      '& .MuiListItem-root': { mb: 0.5 },
-      '& .MuiListItemIcon-root': { color: '#A9BED2' },
-      '& .MuiListItemButton-root': { borderRadius: 1.5, py: 1 },
-      '& .MuiListItemButton-root:hover': { bgcolor: 'rgba(255,255,255,.08)' },
-      '& .MuiListItemButton-root.Mui-selected, & .MuiListItemButton-root.Mui-selected:hover': { bgcolor: 'rgba(255,255,255,.12)', boxShadow: `inset 4px 0 0 ${CRANE}` },
-      '& .Mui-selected .MuiListItemIcon-root': { color: CRANE },
-      '& .Mui-selected .MuiListItemText-primary': { fontWeight: 650 },
-    }),
+    bgcolor: band, color: '#fff', borderRight: 0,
+    '& .MuiList-root': { px: 1.5, pt: 2 },
+    '& .MuiListItem-root': { mb: 0.5 },
+    '& .MuiListItemIcon-root': { color: '#A9BED2' },
+    '& .MuiListItemButton-root': { borderRadius: 1.5, py: 1 },
+    '& .MuiListItemButton-root:hover': { bgcolor: 'rgba(255,255,255,.08)' },
+    '& .MuiListItemButton-root.Mui-selected, & .MuiListItemButton-root.Mui-selected:hover': { bgcolor: 'rgba(255,255,255,.12)', boxShadow: `inset 4px 0 0 ${CRANE}` },
+    '& .Mui-selected .MuiListItemIcon-root': { color: CRANE },
+    '& .Mui-selected .MuiListItemText-primary': { fontWeight: 650 },
   };
 
   const drawer = (rail: boolean) => (
@@ -107,7 +106,7 @@ export default function Layout() {
       <List component="nav" sx={{ flex: 1 }}>
         {nav.map((item) => (
           <ListItem key={item.path} disablePadding>
-            <Tooltip title={rail ? item.label : ''} placement="right">
+            <Tooltip title={rail ? item.label : null} placement="right">
               <ListItemButton component={Link} to={item.path} selected={isCurrent(item.path)} onClick={() => setMobileOpen(false)} sx={rail ? { minHeight: 48, justifyContent: 'center', px: 0 } : undefined}>
                 <ListItemIcon sx={{ minWidth: rail ? 0 : 40 }}>{item.icon}</ListItemIcon>
                 {!rail && <ListItemText primary={item.label} primaryTypographyProps={{ noWrap: true }} />}
@@ -116,9 +115,9 @@ export default function Layout() {
           </ListItem>
         ))}
       </List>
-      {!rail && <Box sx={{ width: DRAWER_WIDTH, p: 2, borderTop: '1px solid', borderColor: platform ? 'rgba(255,255,255,.2)' : 'divider' }}>
+      {!rail && <Box sx={{ width: DRAWER_WIDTH, p: 2, borderTop: '1px solid', borderColor: 'rgba(255,255,255,.2)' }}>
         <Typography variant="body2" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{user?.full_name}</Typography>
-        <Typography variant="body2" sx={{ color: platform ? '#A9BED2' : 'text.secondary', overflowWrap: 'anywhere' }}>
+        <Typography variant="body2" sx={{ color: '#A9BED2', overflowWrap: 'anywhere' }}>
           {user && ROLE_NAME[user.role]}{user?.organisation && ` at ${user.organisation.name}`}
         </Typography>
       </Box>}
@@ -132,7 +131,7 @@ export default function Layout() {
       <AppBar
         position="fixed"
         elevation={0}
-        sx={{ zIndex: (theme) => theme.zIndex.drawer + 1, ...(platform && { bgcolor: NAVY }) }}
+        sx={{ zIndex: (theme) => theme.zIndex.drawer + 1, bgcolor: band }}
       >
         <Toolbar>
           <IconButton
@@ -155,7 +154,7 @@ export default function Layout() {
             {platform ? `${NAME} Platform` : NAME}
           </Typography>
           <IconButton aria-label="Account menu" onClick={(e) => setAnchorEl(e.currentTarget)}>
-            <Avatar sx={{ width: 32, height: 32, bgcolor: 'secondary.main', ...(platform && { bgcolor: CRANE, color: NAVY, fontWeight: 700, fontSize: 16 }) }}>
+            <Avatar sx={{ width: 32, height: 32, bgcolor: CRANE, color: NAVY, fontWeight: 700, fontSize: 16 }}>
               {user?.full_name?.[0] ?? 'U'}
             </Avatar>
           </IconButton>
@@ -211,7 +210,7 @@ export default function Layout() {
         sx={{
           flexGrow: 1,
           p: { xs: 2, sm: 3 },
-          mt: platform ? { xs: 7, sm: 8 } : 8, // the bar is shorter on phones, and the overview's banner must touch it
+          mt: { xs: 7, sm: 8 }, // the bar is shorter on phones, and each page's band must touch it
           minHeight: '100vh',
           minWidth: 0,
           bgcolor: 'background.default',
@@ -222,5 +221,5 @@ export default function Layout() {
       </Box>
     </Box>
   );
-  return platform ? <ThemeProvider theme={platformTheme}>{page}</ThemeProvider> : page;
+  return <ThemeProvider theme={platform ? platformTheme : customerTheme}>{page}</ThemeProvider>;
 }

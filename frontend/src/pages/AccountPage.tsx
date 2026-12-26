@@ -1,9 +1,13 @@
 import { useState, type FormEvent } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Box, Button, Dialog, DialogActions, DialogContent, DialogTitle, Snackbar, TextField, Typography } from '@mui/material';
+import DevicesIcon from '@mui/icons-material/Devices';
+import KeyIcon from '@mui/icons-material/Key';
+import ShieldIcon from '@mui/icons-material/Shield';
 import { api, tokenStorage } from '../services/api';
 import { useAuth } from '../hooks/useAuth';
 import TwoFactorSetup, { RecoveryCodes } from '../components/TwoFactorSetup';
+import { Badge, Banner, TINT } from '../components/platform/look';
 import { Panel, day, errorText } from '../components/platform/shared';
 
 interface Device { id: number; label: string; last_used_at: string; expires_at: string; this_device: boolean }
@@ -23,9 +27,10 @@ function TrustedDevices({ onRemoved }: { onRemoved: () => void }) {
       </Typography>
       {remove.isError && <Alert severity="error" sx={{ mt: 1 }}>{errorText(remove.error)}</Alert>}
       {data.map((d) => (
-        <Box key={d.id} sx={{ display: 'flex', gap: 2, alignItems: 'center', py: 1.25, borderBottom: '1px solid', borderColor: 'divider' }}>
+        <Box key={d.id} sx={{ display: 'flex', gap: 1.5, alignItems: 'center', py: 1.25, borderBottom: '1px solid', borderColor: 'divider' }}>
+          <Badge Icon={DevicesIcon} tint={TINT.blue} />
           <Box sx={{ flex: 1, minWidth: 0 }}>
-            <Typography>{d.label}{d.this_device && ' (this device)'}</Typography>
+            <Typography sx={{ fontWeight: 650 }}>{d.label}{d.this_device && ' (this device)'}</Typography>
             <Typography variant="body2" color="text.secondary">Last used {day(d.last_used_at)}. Asks for a code again on {day(d.expires_at)}.</Typography>
           </Box>
           <Button size="small" color="error" aria-label={`Remove ${d.label}`} disabled={remove.isPending} onClick={() => remove.mutate(d.id)}>Remove</Button>
@@ -44,7 +49,7 @@ function ChangePassword({ codes, onSaved }: { codes: boolean; onSaved: () => voi
     onSuccess: (r) => { tokenStorage.set(r.data); client.invalidateQueries({ queryKey: ['trusted-devices'] }); setCurrent(''); setNext(''); onSaved(); },
   });
   return (
-    <Panel title="Password" note={codes ? 'Changing it signs you out on every other device, and every device asks for a code again.' : 'Changing it signs you out on every other device.'}>
+    <Panel title="Password" badge={<Badge Icon={KeyIcon} tint={TINT.blue} />} note={codes ? 'Changing it signs you out on every other device, and every device asks for a code again.' : 'Changing it signs you out on every other device.'}>
       {save.isError && <Alert severity="error" sx={{ mb: 1 }}>{errorText(save.error)}</Alert>}
       <Box component="form" onSubmit={(e: FormEvent) => { e.preventDefault(); save.mutate(); }} sx={{ maxWidth: 400 }}>
         <TextField required fullWidth margin="dense" type="password" label="Current password" value={current} onChange={(e) => setCurrent(e.target.value)} autoComplete="current-password" />
@@ -75,10 +80,10 @@ export default function AccountPage() {
   const required = user.role === 'owner' || user.role === 'platform_admin';
 
   return (
-    <Box sx={{ maxWidth: 720 }}>
-      <Typography variant="h4" component="h1">Account and security</Typography>
-      <Typography color="text.secondary" sx={{ mt: 0.5, mb: 3 }}>{user.full_name}, {user.email}</Typography>
-      <Panel title="Two-factor login" note={user.two_factor_enabled ? 'On. Signing in needs your password and a code from your phone.' : 'Off. Turn it on so a stolen password alone can\'t open your account.'}>
+    <Box>
+      <Banner title="Account and security">{user.full_name}, {user.email}</Banner>
+      <Box sx={{ maxWidth: 760 }}>
+      <Panel title="Two-factor login" badge={<Badge Icon={ShieldIcon} tint={user.two_factor_enabled ? TINT.green : TINT.amber} />} note={user.two_factor_enabled ? 'On. Signing in needs your password and a code from your phone.' : 'Off. Turn it on so a stolen password alone can\'t open your account.'}>
         {user.two_factor_enabled ? (
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
             <Button variant="outlined" onClick={() => setOpen('codes')}>Get new recovery codes</Button>
@@ -88,6 +93,7 @@ export default function AccountPage() {
         {user.two_factor_enabled && user.role !== 'platform_admin' && <TrustedDevices onRemoved={() => setToast('Device removed. It will ask for a code next time.')} />}
       </Panel>
       <ChangePassword codes={user.two_factor_enabled} onSaved={() => setToast('Password changed')} />
+      </Box>
 
       <Dialog open={open === 'setup'} fullWidth maxWidth="xs">
         <DialogTitle>Turn on two-factor login</DialogTitle>

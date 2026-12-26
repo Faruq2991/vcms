@@ -16,7 +16,7 @@ export default function TrialBanner() {
   if (!org.is_read_only && (!owner || daysLeft(org.access_ends_at) > 7)) return null;
 
   return (
-    <Alert severity={org.is_read_only ? 'warning' : 'info'} sx={{ mb: 2.5 }}
+    <Alert severity={org.is_read_only ? 'warning' : 'info'} sx={{ borderRadius: 0, mx: { xs: -2, sm: -3 }, mt: { xs: -2, sm: -3 }, mb: { xs: 2, sm: 3 }, px: { xs: 2, sm: 3 } }}
       action={owner && <Button color="inherit" size="small" component={RouterLink} to="/billing">{trial ? 'Choose a plan' : 'Renew'}</Button>}>
       {org.is_read_only
         ? `Your ${what} ended on ${day(org.access_ends_at)}. You can view your records but not add or change them${owner ? '.' : ' until the owner renews.'}`

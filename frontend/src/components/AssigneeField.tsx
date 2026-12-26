@@ -27,7 +27,7 @@ export default function AssigneeField({ shipment: s }: { shipment: Shipment }) {
   const value = people.data?.some((p) => p.id === s.assigned_to_id) ? String(s.assigned_to_id) : '';
   return (
     <TextField select size="small" label="Assigned to" value={value} disabled={save.isPending} onChange={(e) => save.mutate(e.target.value ? Number(e.target.value) : null)}
-      error={save.isError} helperText={save.isError ? errorText(save.error) : undefined} sx={{ minWidth: 190 }} InputLabelProps={{ shrink: true }} SelectProps={{ displayEmpty: true }}>
+      error={save.isError} helperText={save.isError ? errorText(save.error) : undefined} sx={{ flex: 1, minWidth: 150 }} InputLabelProps={{ shrink: true }} SelectProps={{ displayEmpty: true }}>
       <MenuItem value="">Nobody yet</MenuItem>
       {people.data?.map((p) => <MenuItem key={p.id} value={String(p.id)}>{p.full_name}</MenuItem>)}
     </TextField>

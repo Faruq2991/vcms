@@ -485,3 +485,17 @@ People with two-factor login can skip the code on their own device for 30 days.
 - The person is emailed when a device is added, and it is written to the audit log. Devices are listed under Account and security and can be removed.
 - It isn't offered with a recovery code, or to the platform manager.
 - Migration 0009 adds the `trusted_devices` table. It runs by itself at startup.
+
+---
+
+# Addendum — Step 13: Customer side in the platform's look (December 26, 2026)
+
+Appearance only. No server, database or permission changes. The platform manager's own pages look the same, except that Account and security has the new header.
+
+- Companies and solo agents get the same layout, headings, buttons and containers as the platform side, on a port blue band. The platform manager's band stays navy, so the two are not confused.
+- **Dashboard:** jobs in progress are containers in a yard, painted by how they are doing, with cards for the main numbers and a lane per stage.
+- **Shipments:** filter buttons with counts, a container or car per row, and the whole row opens the shipment.
+- **One shipment:** free days or the current stage hang from the crane, and the stages are a row of containers.
+- **Team, Billing, Account and the add/edit form** match.
+- Colour always comes with an icon or words.
+- A solo agent with one seat no longer sees anything about assigning jobs, since there is nobody to assign them to.

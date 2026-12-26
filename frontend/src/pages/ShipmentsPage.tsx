@@ -1,14 +1,18 @@
 import { useDeferredValue, useState } from 'react';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
-import { keepPreviousData, useInfiniteQuery } from '@tanstack/react-query';
+import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import { Alert, Box, Button, CircularProgress, Link, MenuItem, Paper, TextField, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
+import ChevronRightIcon from '@mui/icons-material/ChevronRight';
+import SearchIcon from '@mui/icons-material/Search';
 import { api } from '../services/api';
-import { useAuth, useReadOnly } from '../hooks/useAuth';
+import { useAuth, useReadOnly, useSolo } from '../hooks/useAuth';
 import { useAssignees } from '../components/AssigneeField';
-import type { ShipmentListItem, Stage } from '../types';
+import type { DashboardData, ShipmentListItem, Stage } from '../types';
 import { STAGES, STAGE_ORDER } from '../shipments';
 import StageLabel from '../components/StageLabel';
+import { CargoBox } from '../components/cargo';
+import { Banner, Filters, PAGE as WIDTH, yellowButton } from '../components/platform/look';
 import { day, errorText } from '../components/platform/shared';
 
 const PAGE = 50;
@@ -19,6 +23,8 @@ export default function ShipmentsPage() {
   const wanted = params.get('show') ?? '';
   const show = wanted === 'stuck' || wanted === 'issues' || STAGES[wanted as Stage] ? wanted : '';
   const staff = useAuth().user?.role === 'staff';
+  const alone = useSolo() || staff; // nobody to pick from, so the last column shows the arrival date instead
+  const counts = useQuery<DashboardData>({ queryKey: ['dashboard'], queryFn: () => api.get('/dashboard').then((r) => r.data) }).data?.shipments;
   const assignees = useAssignees();
   const who = params.get('who') ?? '';
   const [search, setSearch] = useState('');
@@ -36,25 +42,25 @@ export default function ShipmentsPage() {
   const rows = data?.pages.flat() ?? [];
   const set = (key: string, value: string) => setParams((p) => { if (value) p.set(key, value); else p.delete(key); return p; });
   const filtered = !!term || !!show || !!who;
-  const cols = { display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', md: '2.2fr 1.3fr 1.7fr 1.4fr .9fr' }, columnGap: 2, rowGap: 0.75, px: 2, alignItems: 'center' };
+  const cols = { display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr) minmax(0, 1fr)', lg: 'minmax(0, 2.4fr) minmax(0, 1.2fr) minmax(0, 1.6fr) minmax(0, 1.5fr) minmax(0, .9fr) 20px' }, columnGap: 2, rowGap: 1, px: { xs: 2, sm: 2.5 }, alignItems: 'center' };
 
   return (
-    <Box sx={{ maxWidth: 1200 }}>
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, mb: 3 }}>
-        <Typography variant="h4" component="h1">Shipments</Typography>
-        {!readOnly && <Button variant="contained" startIcon={<AddIcon />} component={RouterLink} to="/shipments/new">Add shipment</Button>}
-      </Box>
-      <Box sx={{ display: 'flex', gap: 1.5, mb: 2, flexDirection: { xs: 'column', sm: 'row' } }}>
+    <Box>
+      <Banner title="Shipments" actions={!readOnly && <Button variant="contained" sx={yellowButton} startIcon={<AddIcon />} component={RouterLink} to="/shipments/new">Add shipment</Button>}
+        below={<Filters value={show === 'stuck' || show === 'issues' ? show : show ? '' : 'all'} onChange={(k) => set('show', k === 'all' ? '' : k)}
+          options={[{ key: 'all', label: 'All', count: counts?.total }, { key: 'stuck', label: 'Stuck', count: counts?.stuck }, { key: 'issues', label: 'With an open issue' }]} />}>
+        {staff ? 'The jobs assigned to you.' : 'Every vehicle and container you are clearing, and the ones you have finished.'}
+      </Banner>
+      <Box sx={{ maxWidth: WIDTH }}>
+      <Box sx={{ display: 'flex', gap: 1.5, mb: 2, flexDirection: { xs: 'column', sm: 'row' }, '& .MuiOutlinedInput-root': { bgcolor: '#fff' } }}>
         <TextField size="small" label="Search" placeholder="VIN, container, BL, client, make or model" value={search} onChange={(e) => setSearch(e.target.value)}
-          sx={{ flex: 1, maxWidth: { sm: 420 } }} inputProps={{ maxLength: 100 }} />
-        <TextField size="small" select label="Show" value={show} onChange={(e) => set('show', e.target.value)} sx={{ minWidth: 190 }}
+          sx={{ flex: 1, maxWidth: { sm: 420 } }} inputProps={{ maxLength: 100 }} InputProps={{ endAdornment: <SearchIcon sx={{ color: 'text.secondary' }} /> }} />
+        <TextField size="small" select label="Stage" value={STAGES[show as Stage] ? show : ''} onChange={(e) => set('show', e.target.value)} sx={{ minWidth: 170 }}
           InputLabelProps={{ shrink: true }} SelectProps={{ displayEmpty: true }}>
-          <MenuItem value="">All shipments</MenuItem>
-          <MenuItem value="stuck">Stuck, longest first</MenuItem>
-          <MenuItem value="issues" divider>With an open issue</MenuItem>
+          <MenuItem value="" divider>Any stage</MenuItem>
           {STAGE_ORDER.map((s) => <MenuItem key={s} value={s}>{STAGES[s].label}</MenuItem>)}
         </TextField>
-        {!staff && <TextField size="small" select label="Assigned to" value={assignees.data ? who : ''} onChange={(e) => set('who', e.target.value)} sx={{ minWidth: 170 }}
+        {!alone && <TextField size="small" select label="Assigned to" value={assignees.data ? who : ''} onChange={(e) => set('who', e.target.value)} sx={{ minWidth: 170 }}
           InputLabelProps={{ shrink: true }} SelectProps={{ displayEmpty: true }}>
           <MenuItem value="">Anyone</MenuItem>
           <MenuItem value="0" divider>Nobody yet</MenuItem>
@@ -65,22 +71,27 @@ export default function ShipmentsPage() {
       {error && <Alert severity="error">{errorText(error)}</Alert>}
       {isLoading && <Box display="flex" justifyContent="center" mt={6}><CircularProgress /></Box>}
       {data && (
-        <Paper variant="outlined">
-          <Box sx={{ ...cols, display: { xs: 'none', md: 'grid' }, py: 1.25, color: 'text.secondary', fontSize: 14 }}>
-            <span>Shipment</span><span>Client</span><span>Port and terminal</span><span>Stage</span><span>{staff ? 'Arrival' : 'Assigned to'}</span>
+        <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
+          <Box sx={{ ...cols, display: { xs: 'none', lg: 'grid' }, py: 1.25, color: 'text.secondary', fontSize: 14, bgcolor: '#F6F9FA', borderBottom: '1px solid', borderColor: 'divider' }}>
+            <span>Shipment</span><span>Client</span><span>Port and terminal</span><span>Stage</span><span>{alone ? 'Arrival' : 'Assigned to'}</span>
           </Box>
-          {rows.map((s) => (
-            <Box key={s.id} sx={{ ...cols, py: 1.5, borderTop: '1px solid', borderColor: 'divider' }}>
-              <Box sx={{ minWidth: 0, gridColumn: { xs: '1 / -1', md: 'auto' } }}>
-                <Link component={RouterLink} to={`/shipments/${s.id}`} underline="hover" sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{s.title}</Link>
-                <Typography variant="body2" color="text.secondary" sx={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={s.contents}>{s.contents}</Typography>
+          {rows.map((s, i) => (
+            <Box key={s.id} sx={{ ...cols, position: 'relative', py: 1.75, borderTop: i ? '1px solid' : 0, borderColor: 'divider', '&:hover': { bgcolor: '#F3F8FA' } }}>
+              <Box sx={{ minWidth: 0, gridColumn: { xs: '1 / -1', lg: 'auto' }, display: 'flex', gap: 1.5, alignItems: 'center' }}>
+                <CargoBox shipment={s} />
+                <Box sx={{ minWidth: 0 }}>
+                  {/* The link covers the whole row, so anywhere on it opens the shipment */}
+                  <Link component={RouterLink} to={`/shipments/${s.id}`} underline="hover" color="text.primary" sx={{ fontWeight: 650, overflowWrap: 'anywhere', '&::after': { content: '""', position: 'absolute', inset: 0 } }}>{s.title}</Link>
+                  <Typography variant="body2" color="text.secondary" noWrap>{s.contents}</Typography>
+                </Box>
               </Box>
               <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>{s.client_name}</Typography>
               <Typography variant="body2">{s.port}
                 {s.terminal && <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>{s.terminal}</Typography>}
               </Typography>
               <StageLabel shipment={s} />
-              <Typography variant="body2" color="text.secondary">{staff ? (s.arrival_date ? day(s.arrival_date) : 'No date') : s.assigned_to_name ?? 'Nobody yet'}</Typography>
+              <Typography variant="body2" color="text.secondary">{alone ? (s.arrival_date ? day(s.arrival_date) : 'No date') : s.assigned_to_name ?? 'Nobody yet'}</Typography>
+              <ChevronRightIcon aria-hidden sx={{ color: 'text.secondary', display: { xs: 'none', lg: 'block' } }} />
             </Box>
           ))}
           {!rows.length && (
@@ -91,6 +102,7 @@ export default function ShipmentsPage() {
         </Paper>
       )}
       {hasNextPage && <Button sx={{ mt: 2 }} variant="outlined" disabled={isFetchingNextPage} onClick={() => fetchNextPage()}>Show more</Button>}
+      </Box>
     </Box>
   );
 }

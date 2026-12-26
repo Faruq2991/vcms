@@ -1,13 +1,13 @@
 import { useState } from 'react';
 import { Link as RouterLink, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { Alert, Box, ButtonBase, CircularProgress, Link, Paper, TextField, Typography } from '@mui/material';
+import { Alert, Box, CircularProgress, Link, Paper, TextField, Typography } from '@mui/material';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import SearchIcon from '@mui/icons-material/Search';
 import { api } from '../../services/api';
 import type { OrgSummary } from '../../types';
-import { CRANE, NAVY } from '../../theme';
-import { Banner, CustomerBox, PAGE, TINT } from '../../components/platform/look';
+import { NAVY } from '../../theme';
+import { Banner, CustomerBox, Filters, PAGE, TINT } from '../../components/platform/look';
 import { STATUS, StatusTag, ago, errorText, plural, timeLeft } from '../../components/platform/shared';
 
 const FILTERS: Record<string, { label: string; test: (o: OrgSummary) => boolean }> = {
@@ -37,18 +37,8 @@ export default function OrganisationsPage() {
   return (
     <Box>
       <Banner title="Organisations" below={(
-        <Box role="group" aria-label="Show" sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-          {Object.entries(FILTERS).map(([k, f]) => {
-            const on = k === filter;
-            return (
-              <ButtonBase key={k} aria-pressed={on} onClick={() => setParams(k === 'all' ? {} : { show: k })}
-                sx={{ px: 1.75, py: 0.75, gap: 1, borderRadius: 1, fontFamily: 'inherit', fontSize: 14, fontWeight: 600, border: '1px solid', borderColor: on ? CRANE : 'rgba(255,255,255,.35)', bgcolor: on ? CRANE : 'transparent', color: on ? NAVY : '#fff',
-                  ...(!on && { '&:hover': { bgcolor: 'rgba(255,255,255,.1)' } }), '&.Mui-focusVisible': { outline: '3px solid #fff', outlineOffset: '1px' } }}>
-                {f.label} <Box component="span" sx={{ opacity: on ? 1 : 0.8, fontWeight: 700 }}>{data.filter(f.test).length}</Box>
-              </ButtonBase>
-            );
-          })}
-        </Box>
+        <Filters value={filter} onChange={(k) => setParams(k === 'all' ? {} : { show: k })}
+          options={Object.entries(FILTERS).map(([key, f]) => ({ key, label: f.label, count: data.filter(f.test).length }))} />
       )}>
         Every company or solo agent that has signed up. Open one to record a payment, extend a trial, change seats or suspend it.
       </Banner>

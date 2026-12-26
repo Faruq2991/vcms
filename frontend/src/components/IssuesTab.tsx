@@ -1,12 +1,15 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, Link, MenuItem, TextField, Typography } from '@mui/material';
+import CheckCircleIcon from '@mui/icons-material/CheckCircle';
+import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 import { api } from '../services/api';
 import { useAuth, useReadOnly } from '../hooks/useAuth';
 import type { Assignee, Issue, IssueType, Shipment } from '../types';
 import { ISSUES, howLong } from '../shipments';
 import { downloadDocument, FILE_TYPES } from '../documents';
 import { useAssignees } from './AssigneeField';
+import { Badge, TINT } from './platform/look';
 import { Panel, day, errorText } from './platform/shared';
 
 /** People who can open this shipment, and so can handle its issues. */
@@ -81,12 +84,12 @@ function IssueCard({ shipment: s, issue, onChanged }: { shipment: Shipment; issu
   return (
     <Box sx={{ py: 2, borderTop: '1px solid', borderColor: 'divider' }}>
       <Box sx={{ display: 'flex', justifyContent: 'space-between', gap: 2, flexWrap: 'wrap' }}>
-        <Box>
-          <Typography sx={{ fontWeight: 600 }}>{ISSUES[issue.type]}</Typography>
+        <Box sx={{ display: 'flex', gap: 1.5, minWidth: 0 }}><Badge Icon={issue.closed_at ? CheckCircleIcon : ReportProblemIcon} tint={issue.closed_at ? TINT.green : TINT.amber} /><Box sx={{ minWidth: 0 }}>
+          <Typography sx={{ fontWeight: 650 }}>{ISSUES[issue.type]}</Typography>
           <Typography variant="body2" sx={{ color: issue.closed_at ? 'text.secondary' : '#8A4B00', fontWeight: issue.closed_at ? 400 : 600 }}>
             {issue.closed_at ? `Took ${howLong(issue.opened_at, issue.closed_at)}, closed on ${day(issue.closed_at)}${issue.closed_by_name ? ` by ${issue.closed_by_name}` : ''}` : `Open for ${howLong(issue.opened_at)}`}
           </Typography>
-        </Box>
+        </Box></Box>
         {!readOnly && <Box sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}>
           {issue.closed_at ? s.stage !== 'picked_up' && <Button size="small" onClick={() => reopen.mutate()} disabled={reopen.isPending}>Reopen</Button> : <>
             <Button size="small" onClick={() => setOpen('edit')}>Edit</Button>

@@ -1,11 +1,14 @@
 import { useRef, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, MenuItem, TextField, Typography } from '@mui/material';
+import DescriptionIcon from '@mui/icons-material/Description';
+import UploadFileIcon from '@mui/icons-material/UploadFile';
 import { api } from '../services/api';
 import { useAuth, useReadOnly } from '../hooks/useAuth';
 import type { Document, DocumentType, Shipment } from '../types';
 import { DOCUMENTS } from '../shipments';
 import { FILE_TYPES, downloadDocument } from '../documents';
+import { Badge, TINT } from './platform/look';
 import { Panel, day, errorText } from './platform/shared';
 
 const size = (bytes: number) => (bytes < 1_048_576 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : `${(bytes / 1_048_576).toFixed(1)} MB`);
@@ -49,8 +52,8 @@ export default function DocumentsTab({ shipment: s }: { shipment: Shipment }) {
         <Panel title="Still missing" note="Usually needed by this stage.">
           {s.missing_documents.map((m) => (
             <Box key={m} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, py: 0.75, borderTop: '1px solid', borderColor: 'divider' }}>
-              <Typography>{DOCUMENTS[m]}</Typography>
-              {!readOnly && <Button size="small" disabled={upload.isPending} onClick={() => pick(m)} aria-label={`Upload ${DOCUMENTS[m]}`}>Upload</Button>}
+              <Box sx={{ display: 'flex', gap: 1.5, alignItems: 'center' }}><Badge Icon={UploadFileIcon} tint={TINT.amber} /><Typography sx={{ fontWeight: 650 }}>{DOCUMENTS[m]}</Typography></Box>
+              {!readOnly && <Button size="small" variant="outlined" disabled={upload.isPending} onClick={() => pick(m)} aria-label={`Upload ${DOCUMENTS[m]}`}>Upload</Button>}
             </Box>
           ))}
         </Panel>
@@ -69,10 +72,10 @@ export default function DocumentsTab({ shipment: s }: { shipment: Shipment }) {
         {data.length === 0 && <Typography color="text.secondary">Nothing uploaded yet.</Typography>}
         {data.map((d) => (
           <Box key={d.id} sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 2, py: 1.25, borderTop: '1px solid', borderColor: 'divider', flexWrap: 'wrap' }}>
-            <Box sx={{ minWidth: 0 }}>
-              <Typography sx={{ fontWeight: 600 }}>{DOCUMENTS[d.doc_type]}{d.issue_id && ', for an issue'}</Typography>
+            <Box sx={{ minWidth: 0, flex: 1, display: 'flex', gap: 1.5, alignItems: 'center' }}><Badge Icon={DescriptionIcon} tint={TINT.green} /><Box sx={{ minWidth: 0 }}>
+              <Typography sx={{ fontWeight: 650 }}>{DOCUMENTS[d.doc_type]}{d.issue_id && ', for an issue'}</Typography>
               <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: 'anywhere' }}>{d.filename}, {d.file_size_bytes ? `${size(d.file_size_bytes)}, ` : ''}{day(d.created_at)}</Typography>
-            </Box>
+            </Box></Box>
             <Box>
               <Button size="small" onClick={() => download.mutate(d)}>Download</Button>
               {canDelete && <Button size="small" color="error" onClick={() => { remove.reset(); setDeleting(d); }}>Delete</Button>}

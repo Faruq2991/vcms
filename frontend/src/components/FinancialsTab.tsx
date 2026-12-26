@@ -3,9 +3,12 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   Alert, Box, Button, CircularProgress, Dialog, DialogActions, DialogContent, DialogTitle, LinearProgress, MenuItem, TextField, Typography,
 } from '@mui/material';
+import PaymentsIcon from '@mui/icons-material/Payments';
+import ReceiptLongIcon from '@mui/icons-material/ReceiptLong';
 import { api } from '../services/api';
 import { useAuth, useReadOnly } from '../hooks/useAuth';
 import type { Financials } from '../types';
+import { Badge, TINT } from './platform/look';
 import { Panel, day, errorText, naira } from './platform/shared';
 
 const COSTS = [
@@ -105,8 +108,8 @@ export default function FinancialsTab({ shipmentId }: { shipmentId: number }) {
   const balance = num(fin.balance);
 
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: '1fr 1fr' }, columnGap: 2.5, alignItems: 'start' }}>
-      <Panel title="Costs" action={canEdit && <Button size="small" variant={total ? 'outlined' : 'contained'} onClick={() => setOpen('costs')}>{total ? 'Edit costs' : 'Enter costs'}</Button>}>
+    <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', md: 'minmax(0, 1fr) minmax(0, 1fr)' }, columnGap: 2.5, alignItems: 'start' }}>
+      <Panel title="Costs" badge={<Badge Icon={ReceiptLongIcon} tint={TINT.blue} />} action={canEdit && <Button size="small" variant={total ? 'outlined' : 'contained'} onClick={() => setOpen('costs')}>{total ? 'Edit costs' : 'Enter costs'}</Button>}>
         {total === 0 ? (
           <Typography color="text.secondary">No costs entered yet. Add them so the balance is right.</Typography>
         ) : (
@@ -123,13 +126,13 @@ export default function FinancialsTab({ shipmentId }: { shipmentId: number }) {
         )}
       </Panel>
 
-      <Panel title="Payments" action={canEdit && <Button size="small" variant="contained" onClick={() => setOpen('payment')}>Record payment</Button>}>
-        <Typography sx={{ fontSize: 24, fontWeight: 700 }}>{balance < 0 ? naira(-balance) : naira(balance)}</Typography>
+      <Panel title="Payments" badge={<Badge Icon={PaymentsIcon} tint={TINT.yellow} />} action={canEdit && <Button size="small" variant="contained" onClick={() => setOpen('payment')}>Record payment</Button>}>
+        <Typography variant="h4" component="p">{balance < 0 ? naira(-balance) : naira(balance)}</Typography>
         <Typography variant="body2" color="text.secondary">
           {balance > 0 ? 'still owed by the client' : balance < 0 ? 'paid by the client above the total' : total > 0 ? 'owed. Fully paid' : 'owed'}
         </Typography>
         {total > 0 && <>
-          <LinearProgress variant="determinate" value={Math.min(100, (paid / total) * 100)} sx={{ height: 8, borderRadius: 1, mt: 1.5, mb: 0.75 }} aria-label="Share paid" />
+          <LinearProgress variant="determinate" value={Math.min(100, (paid / total) * 100)} sx={{ height: 8, borderRadius: 1, mt: 1.5, mb: 0.75, bgcolor: TINT.grey }} color="success" aria-label="Share paid" />
           <Typography variant="body2" color="text.secondary">{naira(paid)} of {naira(total)} paid</Typography>
         </>}
         {voidPayment.isError && <Alert severity="error" sx={{ mt: 1 }}>{errorText(voidPayment.error)}</Alert>}

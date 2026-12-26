@@ -2,11 +2,17 @@ import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link as RouterLink, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Alert, Autocomplete, Box, Button, ButtonBase, CircularProgress, MenuItem, TextField, Typography } from '@mui/material';
+import EventIcon from '@mui/icons-material/Event';
+import NotesIcon from '@mui/icons-material/Notes';
+import PersonIcon from '@mui/icons-material/Person';
+import RouteIcon from '@mui/icons-material/Route';
 import { api } from '../services/api';
-import { useAuth, useReadOnly } from '../hooks/useAuth';
+import { useAuth, useReadOnly, useSolo } from '../hooks/useAuth';
 import { useAssignees } from '../components/AssigneeField';
 import type { Port, Shipment, Stage, Vehicle } from '../types';
 import { STAGES, cleanContainer, cleanVin, containerProblem, stagesFor, vinProblem } from '../shipments';
+import { CarIcon, ContainerIcon } from '../components/cargo';
+import { Badge, Banner, TINT, type IconType } from '../components/platform/look';
 import { Panel, errorText } from '../components/platform/shared';
 
 interface CarForm { key: number; vin: string; make: string; model: string; year: string; color: string }
@@ -41,7 +47,7 @@ function CarFields({ car, onChange, onRemove }: { car: CarForm; onChange: (c: Ca
 function ContainerFields({ box, onChange, onRemove }: { box: BoxForm; onChange: (b: BoxForm) => void; onRemove: () => void }) {
   const { error, warning } = containerProblem(box.number);
   return (
-    <Panel title={box.number ? `Container ${box.number}` : 'Container'} action={<Button size="small" color="error" onClick={onRemove}>Remove container</Button>}>
+    <Panel badge={<Badge Icon={ContainerIcon} tint={TINT.yellow} />} title={box.number ? `Container ${box.number}` : 'Container'} action={<Button size="small" color="error" onClick={onRemove}>Remove container</Button>}>
       <Box sx={two}>
         <TextField required margin="dense" label="Container number" value={box.number} onChange={(e) => onChange({ ...box, number: cleanContainer(e.target.value) })}
           error={!!error && box.number.length >= 11} helperText={error ?? warning ?? 'Printed on the container door and the bill of lading'} inputProps={{ maxLength: 15 }}
@@ -69,11 +75,14 @@ function ContainerFields({ box, onChange, onRemove }: { box: BoxForm; onChange: 
   );
 }
 
-function Choice({ title, text, onClick }: { title: string; text: string; onClick: () => void }) {
+function Choice({ Icon, tint, title, text, onClick }: { Icon: IconType; tint: string; title: string; text: string; onClick: () => void }) {
   return (
-    <ButtonBase onClick={onClick} sx={{ p: 2.5, display: 'block', textAlign: 'left', width: '100%', bgcolor: 'background.paper', border: '1px solid', borderColor: '#9DB4CC', borderRadius: 1, '&:hover, &.Mui-focusVisible': { borderColor: 'primary.main', bgcolor: '#F4F8FD' } }}>
-      <Typography sx={{ fontWeight: 700 }} color="primary">{title}</Typography>
-      <Typography variant="body2" color="text.secondary">{text}</Typography>
+    <ButtonBase onClick={onClick} sx={{ p: 2.5, display: 'flex', gap: 2, justifyContent: 'flex-start', alignItems: 'center', textAlign: 'left', width: '100%', bgcolor: 'background.paper', border: '1px solid', borderColor: '#9DB4CC', borderRadius: '10px', fontFamily: 'inherit', '&:hover, &.Mui-focusVisible': { borderColor: 'primary.main', bgcolor: '#F4F8FD' } }}>
+      <Badge Icon={Icon} tint={tint} />
+      <Box>
+        <Typography sx={{ fontWeight: 700 }} color="primary">{title}</Typography>
+        <Typography variant="body2" color="text.secondary">{text}</Typography>
+      </Box>
     </ButtonBase>
   );
 }
@@ -89,6 +98,7 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
     client_email: existing?.client_email ?? '', notes: existing?.notes ?? '', paar_number: existing?.paar_number ?? '',
   });
   const staff = useAuth().user?.role === 'staff';
+  const solo = useSolo();
   const assignees = useAssignees();
   const [assignee, setAssignee] = useState('');
   const [chosenStage, setChosenStage] = useState<Stage | ''>('');
@@ -142,29 +152,30 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
   const message: ReactNode = problem || (save.isError && errorText(save.error));
 
   return (
-    <Box component="form" onSubmit={submit} sx={{ maxWidth: 820 }}>
-      <Typography variant="h4" component="h1" sx={{ mb: 2.5 }}>{existing ? 'Edit shipment' : 'Add shipment'}</Typography>
+    <Box>
+    <Banner title={existing ? 'Edit shipment' : 'Add shipment'}>{existing ? existing.title : 'Say what you are clearing, where it lands and who it is for. You can fill in the rest later.'}</Banner>
+    <Box component="form" onSubmit={submit} sx={{ maxWidth: 860 }}>
       {message && <Alert severity="error" sx={{ mb: 2.5 }}>{message}</Alert>}
 
       {cars.length > 0 && (
-        <Panel title={cars.length === 1 ? 'Vehicle' : 'Vehicles'} note={boxes.length ? 'Vehicles that came on their own, not inside a container.' : undefined}>
+        <Panel badge={<Badge Icon={CarIcon} tint={TINT.blue} />} title={cars.length === 1 ? 'Vehicle' : 'Vehicles'} note={boxes.length ? 'Vehicles that came on their own, not inside a container.' : undefined}>
           {cars.map((c) => <CarFields key={c.key} car={c} onChange={(n) => setCars(cars.map((x) => (x.key === n.key ? n : x)))} onRemove={() => setCars(cars.filter((x) => x.key !== c.key))} />)}
         </Panel>
       )}
       {boxes.map((b) => <ContainerFields key={b.key} box={b} onChange={(n) => setBoxes(boxes.map((x) => (x.key === n.key ? n : x)))} onRemove={() => setBoxes(boxes.filter((x) => x.key !== b.key))} />)}
       {!cars.length && !boxes.length && <Typography variant="h6" component="h2" sx={{ mb: 1.5 }}>What are you clearing?</Typography>}
       <Box sx={{ ...two, rowGap: 2, mb: 2.5 }}>
-        <Choice title={cars.length ? 'Add another vehicle' : 'Add a vehicle'} text="It came on its own, for example on a RoRo ship." onClick={() => setCars([...cars, newCar()])} />
-        <Choice title={boxes.length ? 'Add another container' : 'Add a container'} text="It holds vehicles, or any other cargo." onClick={() => setBoxes([...boxes, newBox()])} />
+        <Choice Icon={CarIcon} tint={TINT.blue} title={cars.length ? 'Add another vehicle' : 'Add a vehicle'} text="It came on its own, for example on a RoRo ship." onClick={() => setCars([...cars, newCar()])} />
+        <Choice Icon={ContainerIcon} tint={TINT.yellow} title={boxes.length ? 'Add another container' : 'Add a container'} text="It holds vehicles, or any other cargo." onClick={() => setBoxes([...boxes, newBox()])} />
       </Box>
 
       {(!existing || boxes.length > 0) && (cars.length > 0 || boxes.length > 0) && (
-        <Panel title="Progress">
+        <Panel title="Progress" badge={<Badge Icon={RouteIcon} tint={TINT.blue} />}>
           <Box sx={two}>
             {!existing && <TextField select margin="dense" label="Current stage" value={stage} onChange={(e) => setChosenStage(e.target.value as Stage)} helperText={STAGES[stage].meaning}>
               {stageOptions.map((s) => <MenuItem key={s} value={s}>{STAGES[s].label}</MenuItem>)}
             </TextField>}
-            {!existing && !staff && <TextField select margin="dense" label="Assigned to" value={assignee} onChange={(e) => setAssignee(e.target.value)} helperText="Staff only see the jobs assigned to them"
+            {!existing && !staff && !solo && <TextField select margin="dense" label="Assigned to" value={assignee} onChange={(e) => setAssignee(e.target.value)} helperText="Staff only see the jobs assigned to them"
               InputLabelProps={{ shrink: true }} SelectProps={{ displayEmpty: true }}>
               <MenuItem value="">Nobody yet</MenuItem>
               {assignees.data?.map((a) => <MenuItem key={a.id} value={String(a.id)}>{a.full_name}</MenuItem>)}
@@ -173,7 +184,7 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
           </Box>
         </Panel>
       )}
-      <Panel title="Arrival">
+      <Panel title="Arrival" badge={<Badge Icon={EventIcon} tint={TINT.blue} />}>
         <Box sx={two}>
           <Autocomplete options={portOptions} groupBy={(p) => p.group} getOptionLabel={(p) => p.name} value={port} isOptionEqualToValue={(a, b) => a.name === b.name}
             onChange={(_, p) => setF({ ...f, port: p?.name ?? '', terminal: p?.name === f.port ? f.terminal : '' })}
@@ -189,19 +200,20 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>You can upload the bill of lading itself under Documents once this is saved.</Typography>
       </Panel>
 
-      <Panel title="Client">
+      <Panel title="Client" badge={<Badge Icon={PersonIcon} tint={TINT.blue} />}>
         <Box sx={two}>
           {field('client_name', 'Name', { required: true, inputProps: { maxLength: 255 } })}
           {field('client_phone', 'Phone', { type: 'tel', inputProps: { maxLength: 30 } })}
           {field('client_email', 'Email', { type: 'email', inputProps: { maxLength: 255 } })}
         </Box>
       </Panel>
-      <Panel title="Notes">{field('notes', 'Anything worth remembering', { fullWidth: true, multiline: true, minRows: 2, inputProps: { maxLength: 5000 } })}</Panel>
+      <Panel title="Notes" badge={<Badge Icon={NotesIcon} tint={TINT.grey} />}>{field('notes', 'Anything worth remembering', { fullWidth: true, multiline: true, minRows: 2, inputProps: { maxLength: 5000 } })}</Panel>
 
       <Box sx={{ display: 'flex', gap: 1.5, mb: 4 }}>
         <Button type="submit" variant="contained" size="large" disabled={save.isPending}>{existing ? 'Save changes' : 'Save shipment'}</Button>
         <Button size="large" component={RouterLink} to={existing ? `/shipments/${existing.id}` : '/shipments'}>Cancel</Button>
       </Box>
+    </Box>
     </Box>
   );
 }
