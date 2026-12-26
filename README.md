@@ -96,7 +96,7 @@ GET    /api/reference/ports    ports with their terminals and bonded terminals
 ```
 Stages, in order: `in_transit`, `arrived`, `duty_paid`, `examination`, `released`, `picked_up`. `arrival_date` is the expected day while in transit. Leaving `in_transit` sets it to the `arrival_date` sent with the move, or today.
 
-PAAR runs beside the stages, only for shipments with a container: `not_applied`, `applied`, `approved`.
+PAAR runs beside the stages, only for shipments with a container: `not_applied`, `applied`, `approved`. It goes in that order, and must be approved before a container can move to `duty_paid` or any later stage.
 
 A shipment is flagged as stuck after `STUCK_AFTER_HOURS` (24) in one stage once it has landed, when it is still in transit after its expected day, or when a PAAR has waited that long for approval.
 

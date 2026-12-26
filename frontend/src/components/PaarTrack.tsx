@@ -8,7 +8,7 @@ import { visuallyHidden } from '@mui/utils';
 import { api } from '../services/api';
 import { useReadOnly } from '../hooks/useAuth';
 import type { PaarStatus, Shipment } from '../types';
-import { PAAR, PAAR_ORDER, howLong } from '../shipments';
+import { PAAR, PAAR_ORDER, howLong, needsPaar } from '../shipments';
 import { CRANE } from '../theme';
 import { CONDITIONS } from './cargo';
 import { steel } from './platform/look';
@@ -55,14 +55,14 @@ export default function PaarTrack({ shipment: s }: { shipment: Shipment }) {
           })}
         </Box>
         <Typography variant="body2" sx={{ mt: 0.75, ...(waiting ? { color: '#8A4B00', fontWeight: 600 } : { color: 'text.secondary' }) }}>
-          {status === 'not_applied' ? "Not applied for yet. You don't have to wait for the ship."
+          {status === 'not_applied' ? "Not applied for yet. You don't have to wait for the ship, but duty can't be paid without it."
             : status === 'applied' ? (s.paar_changed_at ? `Waiting for approval, ${howLong(s.paar_changed_at)} so far.` : 'Waiting for approval.')
             : `${s.paar_changed_at ? `Approved on ${day(s.paar_changed_at)}` : 'Approved'}${s.paar_number ? `, number ${s.paar_number}` : ''}.`}
         </Typography>
       </Box>
       {!readOnly && (
         <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-          <Button onClick={() => open('')}>Change PAAR</Button>
+          {!(status === 'approved' && needsPaar(s.stage)) && status !== 'not_applied' && <Button onClick={() => open('')}>Change PAAR</Button>}
           {next && <Button variant="outlined" disabled={save.isPending} onClick={() => (next === 'approved' ? open(next) : save.mutate({ status: next }))}>{next === 'approved' ? 'PAAR is approved' : 'I have applied'}</Button>}
         </Box>
       )}
@@ -73,7 +73,7 @@ export default function PaarTrack({ shipment: s }: { shipment: Shipment }) {
         <DialogContent>
           {save.isError && <Alert severity="error" sx={{ mb: 1 }}>{errorText(save.error)}</Alert>}
           <TextField select fullWidth margin="dense" label="PAAR status" value={target ?? ''} onChange={(e) => setTarget(e.target.value as PaarStatus)}>
-            {PAAR_ORDER.filter((k) => k !== status).map((k) => <MenuItem key={k} value={k}>{PAAR[k]}{PAAR_ORDER.indexOf(k) < at && ' (back)'}</MenuItem>)}
+            {PAAR_ORDER.filter((k) => k !== status && !(status === 'not_applied' && k === 'approved')).map((k) => <MenuItem key={k} value={k}>{PAAR[k]}{PAAR_ORDER.indexOf(k) < at && ' (back)'}</MenuItem>)}
           </TextField>
           {target === 'approved' && <TextField fullWidth margin="dense" label="PAAR number (optional)" value={number} onChange={(e) => setNumber(e.target.value)} inputProps={{ maxLength: 50 }} />}
           {goingBack && <TextField required fullWidth multiline minRows={2} margin="dense" label="Why is it going back?" value={reason} onChange={(e) => setReason(e.target.value)} inputProps={{ maxLength: 500 }} helperText="This is kept in the shipment's history" />}

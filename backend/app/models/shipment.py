@@ -41,6 +41,12 @@ def _by_value(kind) -> Enum:
 STAGES = list(ShipmentStage)
 PAAR_STEPS = list(PaarStatus)
 
+
+def needs_paar(stage: ShipmentStage) -> bool:
+    """A container's PAAR must be approved before duty is paid, so also at every stage after that. No exceptions."""
+    return STAGES.index(stage) >= STAGES.index(ShipmentStage.DUTY_PAID)
+
+
 # Papers a shipment should have, from which stage on. An assumption until checked with
 # working agents: change it here and every screen follows. The PAAR itself is due once approved.
 EXPECTED_DOCUMENTS = [

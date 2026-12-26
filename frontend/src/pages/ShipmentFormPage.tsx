@@ -10,7 +10,7 @@ import { api } from '../services/api';
 import { useAuth, useReadOnly, useSolo } from '../hooks/useAuth';
 import { useAssignees } from '../components/AssigneeField';
 import type { PaarStatus, Port, Shipment, Stage, Vehicle } from '../types';
-import { PAAR, PAAR_ORDER, STAGES, STAGE_ORDER, cleanContainer, cleanVin, containerProblem, todayIso, vinProblem } from '../shipments';
+import { PAAR, PAAR_ORDER, STAGES, STAGE_ORDER, cleanContainer, cleanVin, containerProblem, needsPaar, todayIso, vinProblem } from '../shipments';
 import { CarIcon, ContainerIcon } from '../components/cargo';
 import { Badge, Banner, TINT, type IconType } from '../components/platform/look';
 import { Panel, errorText } from '../components/platform/shared';
@@ -103,8 +103,8 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
   const [assignee, setAssignee] = useState('');
   const [stage, setStage] = useState<Stage>(existing?.stage ?? 'in_transit');
   const [chosenPaar, setChosenPaar] = useState<PaarStatus | ''>('');
-  // Duty is worked out from the PAAR, so by then it has been approved
-  const paar = chosenPaar || (STAGE_ORDER.indexOf(stage) >= STAGE_ORDER.indexOf('duty_paid') ? 'approved' : 'not_applied');
+  const pastDuty = needsPaar(stage); // so its PAAR was approved
+  const paar = pastDuty ? 'approved' : chosenPaar || 'not_applied';
   const coming = stage === 'in_transit';
   const [problem, setProblem] = useState('');
   const field = (k: keyof typeof f, label: string, extra: object = {}) => (
@@ -182,7 +182,7 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
               <MenuItem value="">Nobody yet</MenuItem>
               {assignees.data?.map((a) => <MenuItem key={a.id} value={String(a.id)}>{a.full_name}</MenuItem>)}
             </TextField>}
-            {!existing && boxes.length > 0 && <TextField select margin="dense" label="PAAR" value={paar} onChange={(e) => setChosenPaar(e.target.value as PaarStatus)} helperText="It can be applied for and approved while the ship is still at sea">
+            {!existing && boxes.length > 0 && <TextField select margin="dense" label="PAAR" value={paar} onChange={(e) => setChosenPaar(e.target.value as PaarStatus)} disabled={pastDuty} helperText={pastDuty ? 'Duty is only paid after the PAAR is approved' : 'It can be applied for and approved while the ship is still at sea'}>
               {PAAR_ORDER.map((k) => <MenuItem key={k} value={k}>{PAAR[k]}</MenuItem>)}
             </TextField>}
             {boxes.length > 0 && field('paar_number', 'PAAR number', { inputProps: { maxLength: 50 }, helperText: 'Add it once the PAAR is issued' })}

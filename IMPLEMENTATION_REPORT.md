@@ -511,3 +511,12 @@ Appearance only. No server, database or permission changes. The platform manager
 - Moves on both tracks are in the history, and moving either back needs a reason.
 - Migration 0010 converts existing jobs: those at a PAAR stage become in transit with that PAAR status; "Arrived" with a future arrival date becomes in transit; other containers count as PAAR approved, unless only an application was recorded.
 - For integrations: the stages `paar_applied` and `paar_approved` are gone, and there is a new `shipment.paar_changed` event.
+
+---
+
+# Addendum — Step 15: No duty without an approved PAAR (December 26, 2026)
+
+- A container can be in transit or arrived while its PAAR is applied for and approved, but it can't move to Duty paid, or any stage after it, until the PAAR is approved.
+- The server enforces this for moving, jumping ahead, adding a job that is already under way, and adding a container to an existing job. The screens show why a step is closed.
+- A PAAR must be applied for before it is approved, and can't be taken back once duty is paid unless the shipment first moves back to Arrived.
+- Vehicles on their own are not affected.
