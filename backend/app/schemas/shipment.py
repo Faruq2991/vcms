@@ -7,9 +7,10 @@ from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, St
 from app.core.dates import today
 from app.models.document import DocumentType
 from app.models.issue import IssueType
-from app.models.shipment import STAGES, PaarStatus, ShipmentStage
+from app.models.shipment import PaarStatus, ShipmentStage, needs_paar
 
 MAX_ITEMS = 50
+PAAR_FIRST = "The PAAR must be approved before duty can be paid"
 FUTURE_ARRIVAL = "It has arrived, so the arrival date can't be in the future. Choose In transit if it is still on its way"
 MAX_VEHICLES_PER_CONTAINER = 10  # four is the usual limit; racked containers can carry a few more
 
@@ -136,9 +137,10 @@ class ShipmentCreate(ShipmentIn):
         if not self.containers:
             if self.paar_status is not None:
                 raise ValueError("PAAR applies only to containers")
-        elif self.paar_status is None:  # duty is worked out from the PAAR, so by then it has been approved
-            past_duty = STAGES.index(self.stage) >= STAGES.index(ShipmentStage.DUTY_PAID)
-            self.paar_status = PaarStatus.APPROVED if past_duty else PaarStatus.NOT_APPLIED
+        elif self.paar_status is None:  # being past duty means it was approved
+            self.paar_status = PaarStatus.APPROVED if needs_paar(self.stage) else PaarStatus.NOT_APPLIED
+        elif needs_paar(self.stage) and self.paar_status != PaarStatus.APPROVED:
+            raise ValueError(PAAR_FIRST)
         if self.stage != ShipmentStage.IN_TRANSIT and self.arrival_date and self.arrival_date > today():
             raise ValueError(FUTURE_ARRIVAL)
         return self

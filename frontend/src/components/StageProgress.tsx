@@ -9,7 +9,7 @@ import WarningIcon from '@mui/icons-material/Warning';
 import { api } from '../services/api';
 import { useReadOnly } from '../hooks/useAuth';
 import type { Shipment, Stage } from '../types';
-import { ISSUES, STAGES, STAGE_ORDER, due, howLong, nextStage, todayIso } from '../shipments';
+import { ISSUES, STAGES, STAGE_ORDER, due, howLong, needsPaar, nextStage, todayIso } from '../shipments';
 import { CRANE } from '../theme';
 import { CONDITIONS } from './cargo';
 import { steel } from './platform/look';
@@ -25,6 +25,7 @@ export default function StageProgress({ shipment: s }: { shipment: Shipment }) {
   const [landed, setLanded] = useState(todayIso());
   const at = STAGE_ORDER.indexOf(s.stage);
   const next = nextStage(s);
+  const waitsForPaar = (k: Stage) => needsPaar(k) && !!s.paar_status && s.paar_status !== 'approved' && STAGE_ORDER.indexOf(k) > at;
   const landing = s.stage === 'in_transit' && !!target; // leaving "in transit" means it has landed
   const goingBack = !!target && STAGE_ORDER.indexOf(target) < at;
 
@@ -77,13 +78,14 @@ export default function StageProgress({ shipment: s }: { shipment: Shipment }) {
           {(stuck || late) && <WarningIcon sx={{ color: '#B45309' }} />}
           <Typography>
             {situation}
+            {next && waitsForPaar(next) && <Typography component="span" sx={{ display: 'block' }}>Duty can be paid once the PAAR is approved.</Typography>}
             {s.stage !== 'picked_up' && s.open_issues.map((i) => <Typography key={i.type + i.opened_at} component="span" sx={{ display: 'block' }}>{ISSUES[i.type]}, {howLong(i.opened_at)}</Typography>)}
           </Typography>
         </Box>
         {!readOnly && (
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
             <Button onClick={() => choose('')}>Other stage</Button>
-            {next && <Button variant="contained" disabled={move.isPending} onClick={() => (s.stage === 'in_transit' ? choose(next) : move.mutate({ stage: next }))}>Move to {STAGES[next].label}</Button>}
+            {next && <Button variant="contained" disabled={move.isPending || waitsForPaar(next)} onClick={() => (s.stage === 'in_transit' ? choose(next) : move.mutate({ stage: next }))}>Move to {STAGES[next].label}</Button>}
           </Box>
         )}
       </Box>
@@ -95,7 +97,7 @@ export default function StageProgress({ shipment: s }: { shipment: Shipment }) {
         <DialogContent>
           {move.isError && <Alert severity="error" sx={{ mb: 1 }}>{errorText(move.error)}</Alert>}
           <TextField select fullWidth margin="dense" label="New stage" value={target} onChange={(e) => setTarget(e.target.value as Stage)}>
-            {STAGE_ORDER.filter((k) => k !== s.stage).map((k) => <MenuItem key={k} value={k}>{STAGES[k].label}{STAGE_ORDER.indexOf(k) < at && ' (back)'}</MenuItem>)}
+            {STAGE_ORDER.filter((k) => k !== s.stage).map((k) => <MenuItem key={k} value={k} disabled={waitsForPaar(k)}>{STAGES[k].label}{STAGE_ORDER.indexOf(k) < at && ' (back)'}{waitsForPaar(k) && ' (needs PAAR)'}</MenuItem>)}
           </TextField>
           {landing && <TextField fullWidth required margin="dense" type="date" label="Day it arrived" value={landed} onChange={(e) => setLanded(e.target.value)} InputLabelProps={{ shrink: true }} inputProps={{ max: todayIso() }}
             helperText={s.arrival_date ? `It was expected on ${day(s.arrival_date)}` : ' '} />}

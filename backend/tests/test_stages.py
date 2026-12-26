@@ -90,6 +90,37 @@ def test_paar_runs_beside_the_journey(client):
     assert "shipment.paar_changed" in [a["action"] for a in client.get("/api/dashboard", headers=h).json()["recent_activity"]]
 
 
+def test_no_duty_without_an_approved_paar(client):
+    h = signup(client, "o@a.example.com")
+    s = create(client, h, **BOX, stage="in_transit")
+    assert paar(client, h, s, "approved").status_code == 409  # applied for first
+    move(client, h, s, "arrived")  # the ship lands whether or not the PAAR is ready
+    for status in ("not_applied", "applied"):
+        for stage in ("duty_paid", "examination", "released", "picked_up"):  # and no jumping over it
+            r = move(client, h, s, stage)
+            assert r.status_code == 409 and "PAAR must be approved" in r.json()["detail"]
+        paar(client, h, s, "applied")
+    paar(client, h, s, "approved")
+    assert move(client, h, s, "duty_paid").status_code == 200
+    # once duty is paid the approval can't be taken back
+    assert paar(client, h, s, "applied", reason="x").status_code == 409
+    move(client, h, s, "arrived", reason="Withdrawn")
+    assert paar(client, h, s, "applied", reason="x").status_code == 200
+
+
+def test_no_way_round_the_paar_rule_when_adding_or_editing(client):
+    h = signup(client, "o@a.example.com")
+    for status in ("not_applied", "applied"):
+        assert client.post("/api/shipments", json=shipment_payload(**BOX, stage="released", paar_status=status), headers=h).status_code == 422
+    assert create(client, h, **BOX, stage="released", paar_status="approved")["stage"] == "released"
+    car = create(client, h, stage="duty_paid")  # vehicles never need one
+    extra = {"containers": [{"number": "CSQU3054383", "cargo_description": "x"}]}
+    assert client.patch(f"/api/shipments/{car['id']}", json=extra, headers=h).status_code == 422
+    move(client, h, car, "arrived", reason="x")
+    assert client.patch(f"/api/shipments/{car['id']}", json=extra, headers=h).json()["paar_status"] == "not_applied"
+    assert move(client, h, car, "duty_paid").status_code == 409
+
+
 def test_paar_never_applies_to_vehicles_on_their_own(client):
     h = signup(client, "o@a.example.com")
     assert client.post("/api/shipments", json=shipment_payload(paar_status="applied"), headers=h).status_code == 422

@@ -18,12 +18,12 @@ from app.core.tenancy import get_owned, visible_shipments
 from app.database import get_db
 from app.models.financials import Financials
 from app.models.issue import Issue
-from app.models.shipment import PAAR_STEPS, STAGES, Container, PaarStatus, Shipment, ShipmentStage, StageChange, Vehicle
+from app.models.shipment import PAAR_STEPS, STAGES, Container, PaarStatus, Shipment, ShipmentStage, StageChange, Vehicle, needs_paar
 from app.models.user import User, UserRole
 from app.models.webhook import WebhookEvent
 from app.reference.ports import PORT_NAMES
 from app.schemas.shipment import (
-    FUTURE_ARRIVAL, AssignIn, ContainerOut, PaarIn, ShipmentCreate, ShipmentIn, ShipmentListOut, ShipmentOut, ShipmentUpdate, StageIn, VehicleOut,
+    FUTURE_ARRIVAL, PAAR_FIRST, AssignIn, ContainerOut, PaarIn, ShipmentCreate, ShipmentIn, ShipmentListOut, ShipmentOut, ShipmentUpdate, StageIn, VehicleOut,
 )
 from app.services.audit_service import log_action
 from app.services.issues import refresh_handlers
@@ -195,6 +195,9 @@ def update_shipment(
         if (shipment.stage != ShipmentStage.IN_TRANSIT and data.arrival_date != shipment.arrival_date
                 and data.arrival_date and data.arrival_date > today()):
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=FUTURE_ARRIVAL)
+        if data.containers and not shipment.containers and needs_paar(shipment.stage):
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                                detail=f"{PAAR_FIRST}, and this container has none yet. Move the shipment back to Arrived, then add the container.")
         if data.port != shipment.port:
             _check_port(data.port)
         _check_vins(db, user.organisation_id, data, shipment.id)
@@ -234,6 +237,8 @@ def move_stage(
     if STAGES.index(new) < STAGES.index(old) and not payload.reason:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Give a reason for moving the shipment back")
 
+    if shipment.containers and STAGES.index(new) > STAGES.index(old) and needs_paar(new) and shipment.paar_status != PaarStatus.APPROVED:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail=PAAR_FIRST)
     if new == ShipmentStage.PICKED_UP and shipment.open_issues:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Close the open issues before marking it picked up")
 
@@ -270,7 +275,10 @@ def move_paar(
     shipment_id: int, payload: PaarIn, request: Request, background_tasks: BackgroundTasks,
     db: Session = Depends(get_db), user: User = Depends(current_member),
 ):
-    """The PAAR of a shipment with containers. It doesn't depend on the stage: the ship may still be at sea."""
+    """
+    The PAAR of a shipment with containers: applied for, then approved. The ship may still be at sea.
+    It can't be taken back once duty is paid.
+    """
     get_owned(db, Shipment, shipment_id, user, "Shipment")
     shipment = db.query(Shipment).filter(Shipment.id == shipment_id).populate_existing().with_for_update().one()
     if not shipment.containers:
@@ -280,6 +288,10 @@ def move_paar(
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Give a reason for moving the PAAR back")
     if new == old:
         return shipment
+    if new == PaarStatus.APPROVED and old == PaarStatus.NOT_APPLIED:
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Mark the PAAR as applied for first")
+    if old == PaarStatus.APPROVED and needs_paar(shipment.stage):
+        raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Duty was paid on this PAAR. Move the shipment back to Arrived first")
 
     shipment.paar_status, shipment.paar_changed_at = new, datetime.now(timezone.utc)
     shipment.paar_number = payload.number or shipment.paar_number

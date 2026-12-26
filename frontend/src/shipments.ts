@@ -14,6 +14,8 @@ export const nextStage = (s: Shipment): Stage | undefined => STAGE_ORDER[STAGE_O
 /** Runs beside the stages, for containers only. */
 export const PAAR: Record<PaarStatus, string> = { not_applied: 'PAAR not applied yet', applied: 'PAAR applied', approved: 'PAAR approved' };
 export const PAAR_ORDER = Object.keys(PAAR) as PaarStatus[];
+/** A container's PAAR must be approved before duty is paid. The server enforces the same rule. */
+export const needsPaar = (stage: Stage) => STAGE_ORDER.indexOf(stage) >= STAGE_ORDER.indexOf('duty_paid');
 export const isPaarMove = (m: Move): m is `paar_${PaarStatus}` => m.startsWith('paar_');
 export const moveLabel = (m: Move) => (isPaarMove(m) ? PAAR[m.slice(5) as PaarStatus] : STAGES[m]?.label ?? m);
 
