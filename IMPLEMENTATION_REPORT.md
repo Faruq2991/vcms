@@ -471,3 +471,17 @@ Appearance only, platform manager only. No server code changed.
 - **Kept as VCMS on purpose:** the webhook headers, the two-factor encryption label, browser storage keys, the database and the repository. Changing these would break existing logins and integrations.
 - **Icon:** a yellow D drawn as a shipping container, for browser tabs, bookmarks and phone home screens.
 - **Menu:** on larger screens it collapses to icons and the choice is remembered on that device. On phones it opens and closes from the button at the top.
+
+---
+
+# Addendum — Step 12: Trusted devices (December 26, 2026)
+
+People with two-factor login can skip the code on their own device for 30 days.
+
+- It is off unless the person ticks the box, and it never skips the password.
+- The browser holds a random secret in a cookie that page scripts can't read (HTTP-only, same-site, and HTTPS-only when `APP_URL` is HTTPS). The database holds only its hash.
+- The 30 days run from when the code was entered. Using the device doesn't extend them.
+- Changing or resetting the password, or turning two-factor login off or on, ends it on every device.
+- The person is emailed when a device is added, and it is written to the audit log. Devices are listed under Account and security and can be removed.
+- It isn't offered with a recovery code, or to the platform manager.
+- Migration 0009 adds the `trusted_devices` table. It runs by itself at startup.

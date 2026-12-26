@@ -8,7 +8,7 @@ An individual is simply an organisation with one seat.
 import hashlib
 from datetime import datetime, timedelta, timezone
 
-from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, status
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Request, Response, status
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -19,12 +19,13 @@ from app.core.security import (
 )
 from app.database import get_db
 from app.models.organisation import Invite, Organisation, as_utc
+from app.models.trusted_device import TrustedDevice
 from app.models.user import User, UserRole
 from app.schemas.user import (
     AcceptInviteIn, ChangeEmailIn, CodeIn, EmailIn, LinkIn, LoginIn, LoginOut, PasswordAndCode, PasswordChange,
-    PasswordIn, PasswordReset, RecoveryCodesOut, SignupIn, TokenOut, TwoFactorLogin, TwoFactorSetupOut, UserOut,
+    PasswordIn, PasswordReset, RecoveryCodesOut, SignupIn, TokenOut, TrustedDeviceOut, TwoFactorLogin, TwoFactorSetupOut, UserOut,
 )
-from app.services import two_factor
+from app.services import trusted_devices, two_factor
 from app.services.audit_service import log_action
 from app.services.email_service import notice_message, reset_message, send_email, verify_message
 from app.services.email_tokens import create_token as create_link, redeem_token
@@ -125,27 +126,63 @@ def login(request: Request, payload: LoginIn, db: Session = Depends(get_db)):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Account is disabled")
 
     if user.two_factor_enabled:
-        return LoginOut(two_factor_challenge=create_token(user, "two_factor"))
+        device = trusted_devices.current(db, user, request)
+        if device is None:
+            return LoginOut(two_factor_challenge=create_token(user, "two_factor"), can_trust_device=trusted_devices.allowed(user))
+        device.last_used_at = datetime.now(timezone.utc)
+        return _signed_in(db, user, request, {"code_skipped_on": device.label})
     return _signed_in(db, user, request)
 
 
-def _signed_in(db: Session, user: User, request: Request) -> LoginOut:
-    log_action(db, "auth.login", "user", entity_id=user.id, user=user, ip_address=get_client_ip(request))
+def _signed_in(db: Session, user: User, request: Request, details: dict | None = None) -> LoginOut:
+    log_action(db, "auth.login", "user", entity_id=user.id, user=user, ip_address=get_client_ip(request), changes=details)
     db.commit()
     return LoginOut(**_tokens(db, user).model_dump())
 
 
 @router.post("/login/two-factor", response_model=LoginOut)
 @limiter.limit("20/minute")
-def login_two_factor(request: Request, payload: TwoFactorLogin, db: Session = Depends(get_db)):
+def login_two_factor(request: Request, response: Response, payload: TwoFactorLogin, background: BackgroundTasks,
+                     db: Session = Depends(get_db)):
     user = load_user_from_token(payload.challenge, "two_factor", db)
     if not user.two_factor_enabled:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sign in again")
     codes_before = len(user.recovery_codes or [])
     user = _require_code(db, user, payload.code, status.HTTP_401_UNAUTHORIZED)
-    if len(user.recovery_codes or []) < codes_before:
+    used_recovery_code = len(user.recovery_codes or []) < codes_before
+    if used_recovery_code:
         log_action(db, "auth.recovery_code_used", "user", entity_id=user.id, user=user, ip_address=get_client_ip(request))
+    # A recovery code proves less than the phone itself, so it can't be used to skip later codes.
+    if payload.trust_device and not used_recovery_code and trusted_devices.allowed(user):
+        device = trusted_devices.trust(db, user, request, response)
+        log_action(db, "auth.device_trusted", "user", entity_id=user.id, user=user,
+                   ip_address=get_client_ip(request), changes={"device": device.label})
+        _notify(background, user, f"{device.label} can now sign in without a code for 30 days. Your password is still needed.")
     return _signed_in(db, user, request)
+
+
+@router.get("/trusted-devices", response_model=list[TrustedDeviceOut])
+def list_trusted_devices(request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    here = trusted_devices.current(db, user, request)
+    return [
+        TrustedDeviceOut(id=d.id, label=d.label, last_used_at=d.last_used_at, expires_at=d.expires_at, this_device=here is not None and d.id == here.id)
+        for d in trusted_devices.live(db, user).order_by(TrustedDevice.last_used_at.desc())
+    ]
+
+
+@router.delete("/trusted-devices/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
+def remove_trusted_device(device_id: int, request: Request, response: Response,
+                          user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+    device = db.query(TrustedDevice).filter(TrustedDevice.id == device_id, TrustedDevice.user_id == user.id).first()
+    if device is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
+    here = trusted_devices.current(db, user, request)
+    if here is not None and here.id == device.id:
+        trusted_devices.forget_cookie(user, response)
+    log_action(db, "auth.device_removed", "user", entity_id=user.id, user=user,
+               ip_address=get_client_ip(request), changes={"device": device.label})
+    db.delete(device)
+    db.commit()
 
 
 @router.post("/refresh", response_model=TokenOut)
@@ -207,7 +244,7 @@ def change_password(
     request: Request, payload: PasswordChange, background: BackgroundTasks,
     user: User = Depends(get_current_user), db: Session = Depends(get_db),
 ):
-    """Signs out every other device. The caller gets fresh tokens and stays signed in."""
+    """Signs out every other device and ends all device trust. The caller gets fresh tokens and stays signed in."""
     if not verify_password(payload.current_password, user.hashed_password):
         raise _bad_request("Current password is incorrect")
     user.hashed_password = hash_password(payload.new_password)
@@ -344,6 +381,7 @@ def two_factor_disable(request: Request, payload: PasswordAndCode, background: B
         raise _bad_request("Password is incorrect")
     user = _require_code(db, user, payload.code, status.HTTP_400_BAD_REQUEST)
     two_factor.turn_off(user)
+    db.query(TrustedDevice).filter(TrustedDevice.user_id == user.id).delete(synchronize_session=False)
     log_action(db, "auth.two_factor_off", "user", entity_id=user.id, user=user, ip_address=get_client_ip(request))
     db.commit()
     _notify(background, user, "Two-factor login was turned off.")

@@ -172,6 +172,8 @@ With `SMTP_HOST` empty the app still runs, but addresses aren't checked, nobody 
 
 Required for owners and the platform manager, optional for managers and staff. Set `REQUIRE_TWO_FACTOR=false` to make it optional for everyone.
 
+When entering a code, customers can tick "Don't ask for a code on this device for 30 days". The password is still needed every time. Changing or resetting the password, or changing two-factor login, ends it on every device, and devices can be removed one by one under Account and security. The platform manager always needs a code.
+
 If someone loses their phone and recovery codes:
 
 | Who | Who can reset it |

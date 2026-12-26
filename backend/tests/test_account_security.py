@@ -9,6 +9,7 @@ import pytest
 from app.config import get_settings
 from app.database import SessionLocal
 from app.models.email_token import EmailToken
+from app.models.trusted_device import TrustedDevice
 from app.models.user import User
 from app.services import email_service, two_factor
 from tests.conftest import PW, shipment_payload, signup
@@ -278,3 +279,136 @@ def test_clock_drift_allowed_but_not_old_codes(client):
         u = db.query(User).filter(User.email == email).one()
         assert not two_factor.check_code(u, totp.at(time.time() - 120))
         assert two_factor.check_code(u, totp.at(time.time() - 30))
+
+
+# --- Trusted devices ---
+
+CODE_URL, DEVICES = "/api/auth/login/two-factor", "/api/auth/trusted-devices"
+
+
+def enter_code(client, email, code, trust=True, pw=PW):
+    challenge = login(client, email, pw).json()["two_factor_challenge"]
+    edit_user(email, totp_last_step=None)
+    return client.post(CODE_URL, json={"challenge": challenge, "code": code, "trust_device": trust},
+                       headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/140 Safari/537"})
+
+
+def needs_code(client, email, pw=PW):
+    r = login(client, email, pw)
+    assert r.status_code == 200, r.text
+    return r.json()["access_token"] is None
+
+
+def test_trusted_device_skips_the_code_but_never_the_password(client, mail):
+    client.base_url = "https://testserver"  # the cookie is only sent over HTTPS when the site uses it
+    email = "o@a.example.com"
+    h = signup(client, email)
+    client.post("/api/auth/verify-email", json={"token": link(mail, email, "/verify-email")})
+    totp, _, _ = turn_on(client, h, email)
+    assert login(client, email).json()["can_trust_device"]
+    r = enter_code(client, email, totp.now(), trust=False)
+    assert "set-cookie" not in r.headers and needs_code(client, email)  # only when asked for
+    r = enter_code(client, email, totp.now())
+    cookie = r.headers["set-cookie"].lower()
+    assert "secure" in cookie and "httponly" in cookie and "samesite=strict" in cookie and "path=/api/auth" in cookie and "max-age=2592000" in cookie
+    assert not needs_code(client, email)
+    assert login(client, email, "wrong-password-123").status_code == 401
+    assert any("Chrome on Windows can now sign in without a code" in b for _, _, b in mail)
+    listed = client.get(DEVICES, headers=bearer(r)).json()
+    assert [(d["label"], d["this_device"]) for d in listed] == [("Chrome on Windows", True)]
+    with SessionLocal() as db:  # only a hash is kept
+        assert db.query(TrustedDevice).one().token_hash not in r.headers["set-cookie"]
+    client.cookies.clear()
+    assert needs_code(client, email)  # another browser
+
+
+def test_trust_ends_after_30_days_and_use_does_not_extend_it(client):
+    email = "o@a.example.com"
+    totp, _, _ = turn_on(client, signup(client, email), email)
+    enter_code(client, email, totp.now())
+    with SessionLocal() as db:
+        ends = db.query(TrustedDevice).one().expires_at
+    assert not needs_code(client, email)
+    with SessionLocal() as db:
+        d = db.query(TrustedDevice).one()
+        assert d.expires_at == ends
+        d.expires_at = datetime.now(timezone.utc) - timedelta(seconds=1)
+        db.commit()
+    assert needs_code(client, email)
+
+
+def test_changing_or_resetting_the_password_ends_trust(client, mail):
+    client.base_url = "https://testserver"  # the cookie is only sent over HTTPS when the site uses it
+    email = "o@a.example.com"
+    h = signup(client, email)
+    client.post("/api/auth/verify-email", json={"token": link(mail, email, "/verify-email")})
+    totp, _, _ = turn_on(client, h, email)
+    h = bearer(enter_code(client, email, totp.now()))
+    r = client.post("/api/auth/change-password", json={"current_password": PW, "new_password": NEW_PW}, headers=h)
+    assert needs_code(client, email, NEW_PW) and client.get(DEVICES, headers=bearer(r)).json() == []
+    enter_code(client, email, totp.now(), pw=NEW_PW)
+    assert not needs_code(client, email, NEW_PW)
+    client.post("/api/auth/forgot-password", json={"email": email})
+    client.post("/api/auth/reset-password", json={"token": link(mail, email, "/reset-password"), "password": PW})
+    assert needs_code(client, email)
+
+
+def test_turning_two_factor_off_and_on_ends_trust(client):
+    email = "o@a.example.com"
+    totp, _, _ = turn_on(client, signup(client, email), email)
+    h = bearer(enter_code(client, email, totp.now()))
+    edit_user(email, totp_last_step=None)
+    assert client.post("/api/auth/two-factor/disable", json={"password": PW, "code": totp.now()}, headers=h).status_code == 204
+    turn_on(client, h, email)
+    assert needs_code(client, email)
+
+
+def test_removing_a_device_only_works_for_its_owner(client):
+    a, b = "o@a.example.com", "o@b.example.com"
+    totp_a, _, _ = turn_on(client, signup(client, a), a)
+    totp_b, _, _ = turn_on(client, signup(client, b, name="B"), b)
+    ha, hb = bearer(enter_code(client, a, totp_a.now())), bearer(enter_code(client, b, totp_b.now()))
+    assert not needs_code(client, a) and not needs_code(client, b)  # two people sharing one browser
+    mine = client.get(DEVICES, headers=ha).json()
+    assert len(mine) == 1
+    assert client.get(DEVICES).status_code == 401
+    assert client.delete(f"{DEVICES}/{mine[0]['id']}", headers=hb).status_code == 404
+    assert not needs_code(client, a)
+    assert client.delete(f"{DEVICES}/{mine[0]['id']}", headers=ha).status_code == 204
+    assert needs_code(client, a) and not needs_code(client, b)
+
+
+def test_one_persons_cookie_is_no_use_on_another_account(client):
+    a, b = "o@a.example.com", "o@b.example.com"
+    totp_a, _, _ = turn_on(client, signup(client, a), a)
+    turn_on(client, signup(client, b, name="B"), b)
+    enter_code(client, a, totp_a.now())
+    token = next(c.value for c in client.cookies.jar)
+    with SessionLocal() as db:
+        b_id = db.query(User).filter(User.email == b).one().id
+    client.cookies.set(f"vcms_device_{b_id}", token)
+    assert needs_code(client, b)
+
+
+def test_recovery_codes_and_the_platform_manager_cannot_trust_a_device(client):
+    email, root, root_pw = "o@a.example.com", "root@platform.example.com", "platform-admin-password-1"
+    _, recovery, _ = turn_on(client, signup(client, email), email)
+    assert enter_code(client, email, recovery[0]).status_code == 200 and needs_code(client, email)
+
+    h = bearer(login(client, root, root_pw))
+    secret = client.post("/api/auth/two-factor/setup", json={"password": root_pw}, headers=h).json()["secret"]
+    client.post("/api/auth/two-factor/enable", json={"code": pyotp.TOTP(secret).now()}, headers=h)
+    edit_user(root, totp_last_step=None)
+    assert not login(client, root, root_pw).json()["can_trust_device"]
+    r = enter_code(client, root, pyotp.TOTP(secret).now(), pw=root_pw)
+    assert r.status_code == 200 and "set-cookie" not in r.headers and needs_code(client, root, root_pw)
+
+
+def test_trust_does_not_outlive_a_disabled_account_or_a_wrong_code(client):
+    email = "o@a.example.com"
+    totp, _, _ = turn_on(client, signup(client, email), email)
+    r = enter_code(client, email, "000000")
+    assert r.status_code == 401 and "set-cookie" not in r.headers
+    enter_code(client, email, totp.now())
+    edit_user(email, is_active=False)
+    assert login(client, email).status_code == 403

@@ -9,12 +9,15 @@ export interface SignupData {
   organisation_name?: string;
 }
 
+/** A code is needed to finish signing in. */
+export interface Challenge { token: string; canTrust: boolean }
+
 export interface AuthContextValue {
   user: User | null;
   isLoading: boolean;
   /** Signs in, or returns a challenge when a two-factor code is needed. */
-  login: (email: string, password: string) => Promise<string | null>;
-  answerTwoFactor: (challenge: string, code: string) => Promise<void>;
+  login: (email: string, password: string) => Promise<Challenge | null>;
+  answerTwoFactor: (challenge: string, code: string, trustDevice: boolean) => Promise<void>;
   refreshUser: () => Promise<void>;
   signup: (data: SignupData) => Promise<void>;
   acceptInvite: (token: string, full_name: string, password: string) => Promise<void>;
