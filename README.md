@@ -88,12 +88,17 @@ GET    /api/shipments          ?search=&stage=&stuck=&issues=&assigned_to=&skip=
 POST   /api/shipments          { port, terminal, client_name, vehicles: [...], containers: [{ number, size, cargo_description, vehicles: [...] }] }
 GET    /api/shipments/:id
 PATCH  /api/shipments/:id      send only what changes
-POST   /api/shipments/:id/stage  { stage, reason }   reason is required when moving back
+POST   /api/shipments/:id/stage  { stage, reason, arrival_date }   reason is required when moving back
+POST   /api/shipments/:id/paar   { status, number, reason }   reason is required when moving back
 PUT    /api/shipments/:id/assignee  { user_id }   (owner or manager; null for nobody)
 DELETE /api/shipments/:id      (owner or manager)
 GET    /api/reference/ports    ports with their terminals and bonded terminals
 ```
-Stages, in order: `paar_applied`, `paar_approved`, `arrived`, `duty_paid`, `examination`, `released`, `picked_up`. The two PAAR stages apply only to shipments with a container. A shipment is flagged as stuck after `STUCK_AFTER_HOURS` (24) in one stage.
+Stages, in order: `in_transit`, `arrived`, `duty_paid`, `examination`, `released`, `picked_up`. `arrival_date` is the expected day while in transit. Leaving `in_transit` sets it to the `arrival_date` sent with the move, or today.
+
+PAAR runs beside the stages, only for shipments with a container: `not_applied`, `applied`, `approved`.
+
+A shipment is flagged as stuck after `STUCK_AFTER_HOURS` (24) in one stage once it has landed, when it is still in transit after its expected day, or when a PAAR has waited that long for approval.
 
 Issues on a shipment:
 ```
@@ -138,6 +143,7 @@ DELETE /api/webhooks/:id
 |-------|---------|
 | `shipment.created` | New shipment added |
 | `shipment.stage_changed` | Moved to another stage |
+| `shipment.paar_changed` | PAAR applied for, approved or moved back |
 | `shipment.picked_up` | Cargo left the port |
 | `document.uploaded` | Document attached |
 | `payment.recorded` | Payment logged |

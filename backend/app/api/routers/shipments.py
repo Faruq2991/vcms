@@ -8,20 +8,22 @@ from typing import List, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
+from sqlalchemy import case
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
+from app.core.dates import today
 from app.core.security import current_member, get_client_ip, require_manager, writes_need_live_plan
 from app.core.tenancy import get_owned, visible_shipments
 from app.database import get_db
 from app.models.financials import Financials
 from app.models.issue import Issue
-from app.models.shipment import PAAR_STAGES, STAGES, Container, Shipment, ShipmentStage, StageChange, Vehicle
+from app.models.shipment import PAAR_STEPS, STAGES, Container, PaarStatus, Shipment, ShipmentStage, StageChange, Vehicle
 from app.models.user import User, UserRole
 from app.models.webhook import WebhookEvent
 from app.reference.ports import PORT_NAMES
 from app.schemas.shipment import (
-    AssignIn, ContainerOut, ShipmentCreate, ShipmentIn, ShipmentListOut, ShipmentOut, ShipmentUpdate, StageIn, VehicleOut,
+    FUTURE_ARRIVAL, AssignIn, ContainerOut, PaarIn, ShipmentCreate, ShipmentIn, ShipmentListOut, ShipmentOut, ShipmentUpdate, StageIn, VehicleOut,
 )
 from app.services.audit_service import log_action
 from app.services.issues import refresh_handlers
@@ -99,7 +101,7 @@ def _plain(value):
 @router.get("", response_model=List[ShipmentListOut])
 def list_shipments(
     stage: Optional[ShipmentStage] = None,
-    stuck: bool = Query(False, description="Only shipments that have been in one stage too long, longest first"),
+    stuck: bool = Query(False, description="Only shipments that are stuck, late, or waiting too long for a PAAR. Landed cargo first, longest in its stage first"),
     issues: bool = Query(False, description="Only shipments with an open issue"),
     assigned_to: Optional[int] = Query(None, description="A team member's id, or 0 for shipments assigned to nobody"),
     search: Optional[str] = Query(None, max_length=100, description="VIN, make, model, client, BL or container number"),
@@ -127,7 +129,8 @@ def list_shipments(
             | Shipment.containers.any(like(Container.number) | like(Container.cargo_description))
             | Shipment.vehicles.any(like(Vehicle.vin) | like(Vehicle.make) | like(Vehicle.model))
         )
-    order = (Shipment.stage_changed_at, Shipment.id) if stuck else (Shipment.created_at.desc(), Shipment.id.desc())
+    at_sea = case((Shipment.stage == ShipmentStage.IN_TRANSIT, 1), else_=0)
+    order = (at_sea, Shipment.stage_changed_at, Shipment.id) if stuck else (Shipment.created_at.desc(), Shipment.id.desc())
     return q.order_by(*order).offset(skip).limit(limit).all()
 
 
@@ -144,8 +147,12 @@ def create_shipment(
     else:
         assignee = _check_assignee(db, org_id, payload.assigned_to_id).id if payload.assigned_to_id else None
     now = datetime.now(timezone.utc)
-    shipment = Shipment(organisation_id=org_id, assigned_to_id=assignee, stage=payload.stage, stage_changed_at=now)
-    shipment.history = [StageChange(organisation_id=org_id, to_stage=payload.stage, changed_by_id=user.id, changed_at=now)]
+    shipment = Shipment(organisation_id=org_id, assigned_to_id=assignee, stage=payload.stage, stage_changed_at=now,
+                        paar_status=payload.paar_status, paar_changed_at=now if payload.paar_status else None)
+    moves = [payload.stage.value]
+    if payload.paar_status not in (None, PaarStatus.NOT_APPLIED):
+        moves.insert(0, f"paar_{payload.paar_status.value}")
+    shipment.history = [StageChange(organisation_id=org_id, to_stage=m, changed_by_id=user.id, changed_at=now) for m in moves]
     _apply(shipment, payload)
     db.add(shipment)
     try:
@@ -185,13 +192,17 @@ def update_shipment(
             data = ShipmentIn.model_validate({**before, **details})
         except ValidationError as exc:
             raise RequestValidationError([{**e, "loc": ("body", *e["loc"])} for e in exc.errors(include_context=False)])
-        if not data.containers and shipment.stage in PAAR_STAGES:
-            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-                                detail="This shipment is at a PAAR stage, which needs a container. Move it to Arrived first.")
+        if (shipment.stage != ShipmentStage.IN_TRANSIT and data.arrival_date != shipment.arrival_date
+                and data.arrival_date and data.arrival_date > today()):
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=FUTURE_ARRIVAL)
         if data.port != shipment.port:
             _check_port(data.port)
         _check_vins(db, user.organisation_id, data, shipment.id)
         _apply(shipment, data)
+        if not data.containers:  # PAAR applies only to containers
+            shipment.paar_status = shipment.paar_changed_at = None
+        elif shipment.paar_status is None:
+            shipment.paar_status, shipment.paar_changed_at = PaarStatus.NOT_APPLIED, datetime.now(timezone.utc)
         after = _snapshot(shipment)
         changes = {f: {"from": _plain(before[f]), "to": _plain(after[f])}
                    for f in after if _plain(before[f]) != _plain(after[f])}
@@ -220,20 +231,28 @@ def move_stage(
     old, new = shipment.stage, payload.stage
     if new == old:
         return shipment
-    if new in PAAR_STAGES and not shipment.containers:
-        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="PAAR stages apply only to containers")
     if STAGES.index(new) < STAGES.index(old) and not payload.reason:
         raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Give a reason for moving the shipment back")
 
     if new == ShipmentStage.PICKED_UP and shipment.open_issues:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="Close the open issues before marking it picked up")
 
+    before = shipment.arrival_date
+    if old == ShipmentStage.IN_TRANSIT:
+        landed = payload.arrival_date or today()
+        if landed > today():
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="The day it arrived can't be in the future")
+        shipment.arrival_date = landed
+    elif new == ShipmentStage.IN_TRANSIT:
+        shipment.arrival_date = None  # it held the day it landed; the expected day has to be entered again
+
     shipment.stage, shipment.stage_changed_at = new, datetime.now(timezone.utc)
-    db.add(StageChange(organisation_id=shipment.organisation_id, shipment_id=shipment.id, from_stage=old, to_stage=new,
+    db.add(StageChange(organisation_id=shipment.organisation_id, shipment_id=shipment.id, from_stage=old.value, to_stage=new.value,
                        reason=payload.reason, changed_by_id=user.id, changed_at=shipment.stage_changed_at))
     log_action(db, "shipment.stage_changed", "shipment", entity_id=shipment.id, shipment_id=shipment.id, user=user,
                ip_address=get_client_ip(request),
-               changes={"stage": {"from": old.value, "to": new.value}, **({"reason": payload.reason} if payload.reason else {})})
+               changes={"stage": {"from": old.value, "to": new.value}, **({"reason": payload.reason} if payload.reason else {}),
+                        **({"arrival_date": {"from": _plain(before), "to": _plain(shipment.arrival_date)}} if before != shipment.arrival_date else {})})
     db.commit()
     db.refresh(shipment)
 
@@ -243,6 +262,37 @@ def move_stage(
     if new == ShipmentStage.PICKED_UP:
         background_tasks.add_task(dispatch_event, user.organisation_id, WebhookEvent.SHIPMENT_PICKED_UP,
                                   {**ref, "client_name": shipment.client_name})
+    return shipment
+
+
+@router.post("/{shipment_id}/paar", response_model=ShipmentOut)
+def move_paar(
+    shipment_id: int, payload: PaarIn, request: Request, background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db), user: User = Depends(current_member),
+):
+    """The PAAR of a shipment with containers. It doesn't depend on the stage: the ship may still be at sea."""
+    get_owned(db, Shipment, shipment_id, user, "Shipment")
+    shipment = db.query(Shipment).filter(Shipment.id == shipment_id).populate_existing().with_for_update().one()
+    if not shipment.containers:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="PAAR applies only to containers")
+    old, new = shipment.paar_status or PaarStatus.NOT_APPLIED, payload.status
+    if PAAR_STEPS.index(new) < PAAR_STEPS.index(old) and not payload.reason:
+        raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail="Give a reason for moving the PAAR back")
+    if new == old:
+        return shipment
+
+    shipment.paar_status, shipment.paar_changed_at = new, datetime.now(timezone.utc)
+    shipment.paar_number = payload.number or shipment.paar_number
+    db.add(StageChange(organisation_id=shipment.organisation_id, shipment_id=shipment.id, from_stage=f"paar_{old.value}", to_stage=f"paar_{new.value}",
+                       reason=payload.reason, changed_by_id=user.id, changed_at=shipment.paar_changed_at))
+    log_action(db, "shipment.paar_changed", "shipment", entity_id=shipment.id, shipment_id=shipment.id, user=user,
+               ip_address=get_client_ip(request),
+               changes={"paar_status": {"from": old.value, "to": new.value}, **({"number": payload.number} if payload.number else {}),
+                        **({"reason": payload.reason} if payload.reason else {})})
+    db.commit()
+    db.refresh(shipment)
+    background_tasks.add_task(dispatch_event, user.organisation_id, WebhookEvent.SHIPMENT_PAAR_CHANGED,
+                              {**shipment_ref(shipment), "old_status": old.value, "new_status": new.value, "reason": payload.reason})
     return shipment
 
 

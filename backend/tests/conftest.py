@@ -53,7 +53,7 @@ def car(vin="1HGCM82633A004352", **extra):
 
 
 def shipment_payload(vin="1HGCM82633A004352", **extra):
-    return {"port": "Tin Can Island Port", "client_name": "Client X", "vehicles": [car(vin)], **extra}
+    return {"port": "Tin Can Island Port", "client_name": "Client X", "vehicles": [car(vin)], "stage": "arrived", **extra}
 
 
 def invite_and_join(client, owner_h, email, role):

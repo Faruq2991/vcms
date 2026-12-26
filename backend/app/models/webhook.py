@@ -13,6 +13,7 @@ class WebhookEvent(str, enum.Enum):
     SHIPMENT_STAGE_CHANGED = "shipment.stage_changed"
     DOCUMENT_UPLOADED = "document.uploaded"
     PAYMENT_RECORDED = "payment.recorded"
+    SHIPMENT_PAAR_CHANGED = "shipment.paar_changed"
     SHIPMENT_PICKED_UP = "shipment.picked_up"
 
 

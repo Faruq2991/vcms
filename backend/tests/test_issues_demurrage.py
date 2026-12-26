@@ -167,7 +167,7 @@ def test_missing_documents_depend_on_stage_and_contents(client):
     car, b = create(client, h), create(client, h, **box())
     assert car["missing_documents"] == ["bill_of_lading"]
     assert b["missing_documents"] == ["bill_of_lading", "form_m", "commercial_invoice"]
-    assert "paar" in move(client, h, b, "paar_approved").json()["missing_documents"]
+    assert "paar" in client.post(f"/api/shipments/{b['id']}/paar", json={"status": "approved"}, headers=h).json()["missing_documents"]
     r = move(client, h, car, "duty_paid").json()
     assert r["missing_documents"] == ["bill_of_lading", "duty_receipt"]  # never a PAAR for a vehicle
     for t in ("bill_of_lading", "duty_receipt"):
