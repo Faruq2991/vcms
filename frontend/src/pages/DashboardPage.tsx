@@ -11,8 +11,8 @@ import PaymentsIcon from '@mui/icons-material/Payments';
 import PersonAddIcon from '@mui/icons-material/PersonAddAlt1';
 import { api } from '../services/api';
 import { useAuth, useReadOnly, useSolo } from '../hooks/useAuth';
-import type { Activity, DashboardData, DocumentType, IssueType, ShipmentListItem, Stage } from '../types';
-import { DOCUMENTS, ISSUES, STAGES, STAGE_ORDER, freeDays, howLong } from '../shipments';
+import type { Activity, DashboardData, DocumentType, IssueType, PaarStatus, ShipmentListItem, Stage } from '../types';
+import { DOCUMENTS, ISSUES, PAAR, STAGES, STAGE_ORDER, due, freeDays, howLong } from '../shipments';
 import { CONDITIONS, CONDITION_ORDER, CargoBox, ContainerIcon, conditionOf } from '../components/cargo';
 import { Badge, Banner, Figure, PAGE, TINT, clearButton, greeting, steel, yellowButton } from '../components/platform/look';
 import { Panel, day, errorText, naira, plural } from '../components/platform/shared';
@@ -31,7 +31,7 @@ function StageLanes({ counts }: { counts: DashboardData['shipments']['by_stage']
     <>
       {STAGE_ORDER.filter((k) => counts[k]).map((k) => {
         const n = counts[k]!;
-        const paint = CONDITIONS[k === 'picked_up' ? 'finished' : k === 'released' ? 'released' : 'moving'].paint;
+        const paint = CONDITIONS[k === 'picked_up' ? 'finished' : k === 'released' ? 'released' : k === 'in_transit' ? 'sea' : 'moving'].paint;
         return (
           <Box key={k} sx={{ position: 'relative', display: 'grid', gridTemplateColumns: '112px minmax(0, 1fr) 28px', alignItems: 'center', gap: 1, py: 0.75, '&:hover': { bgcolor: '#F3F8FA' } }}>
             <Link variant="body2" underline="hover" color="text.primary" sx={wholeRow} {...to(`/shipments?show=${k}`)}>{STAGES[k].label}</Link>
@@ -53,7 +53,9 @@ function Reasons({ s }: { s: ShipmentListItem }) {
     <Box>
       {s.demurrage === 'over' && s.days_left !== null && line('d', RED, `Demurrage running: ${freeDays(s.days_left)} its free days`)}
       {s.demurrage === 'soon' && s.days_left !== null && line('d', AMBER, s.days_left === 0 ? 'Today is the last free day' : `Free days run out in ${plural(s.days_left, 'day')}`)}
-      {s.is_stuck && line('s', AMBER, `Stuck at ${STAGES[s.stage].label} for ${howLong(s.stage_changed_at)}`)}
+      {s.stuck_on.includes('late') && line('l', AMBER, `Still in transit, ${due(s.arrival_date)}`)}
+      {s.stuck_on.includes('stage') && line('s', AMBER, `Stuck at ${STAGES[s.stage].label} for ${howLong(s.stage_changed_at)}`)}
+      {s.stuck_on.includes('paar') && s.paar_changed_at && line('p', AMBER, `Waiting for PAAR approval for ${howLong(s.paar_changed_at)}`)}
       {s.open_issues.map((i) => line(i.type + i.opened_at, 'text.primary', `${ISSUES[i.type]}, ${howLong(i.opened_at)}`))}
     </Box>
   );
@@ -67,6 +69,7 @@ function describe(a: Activity): string {
     case 'shipment.created': return 'added';
     case 'shipment.updated': return 'edited';
     case 'shipment.stage_changed': return `moved to ${stage(c.stage?.to)}:`;
+    case 'shipment.paar_changed': return `marked ${PAAR[c.paar_status?.to as PaarStatus] ?? 'the PAAR'} on`;
     case 'shipment.assigned': return c.assigned_to?.to ? `assigned to ${c.assigned_to.to}:` : 'unassigned';
     case 'shipment.deleted': return `deleted ${c.title ?? 'a shipment'}`;
     case 'document.uploaded': return `uploaded a ${(DOCUMENTS[c.doc_type as DocumentType] ?? 'document').replace('Other', 'document')} for`;
@@ -129,7 +132,7 @@ export default function DashboardPage() {
       <Box sx={{ maxWidth: PAGE }}>
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr 1fr', lg: '1fr 1fr 1fr 1.35fr' }, gap: { xs: 1.5, sm: 2.5 }, mb: 2.5, '& > :nth-of-type(n + 3)': { gridColumn: { xs: '1 / -1', sm: 'auto' } } }}>
           <Figure Icon={DirectionsBoatIcon} tint={TINT.blue} value={n.active} label="in progress" to="/shipments" />
-          <Figure Icon={AccessTimeIcon} tint={n.stuck ? TINT.amber : TINT.green} value={n.stuck} label="stuck for a day or more" to="/shipments?show=stuck" />
+          <Figure Icon={AccessTimeIcon} tint={n.stuck ? TINT.amber : TINT.green} value={n.stuck} label="stuck or late" to="/shipments?show=stuck" />
           <Figure Icon={DescriptionIcon} tint={d.missing_documents_total ? TINT.amber : TINT.green} value={d.missing_documents_total} label={`${d.missing_documents_total === 1 ? 'shipment has' : 'shipments have'} papers missing`} />
           <Figure Icon={PaymentsIcon} tint={TINT.yellow} value={naira(Math.abs(owed))} label={owed < 0 ? 'paid by clients above what was charged' : 'still owed by clients'} />
         </Box>
@@ -146,7 +149,7 @@ export default function DashboardPage() {
 
         <Box sx={{ display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr)', lg: 'minmax(0, 1.7fr) minmax(0, 1fr)' }, columnGap: 2.5, alignItems: 'start' }}>
           <Box sx={{ minWidth: 0 }}>
-            <Panel title="Needs attention" note={d.attention.length ? 'Demurrage comes first, then whatever has been stuck longest.' : undefined}>
+            <Panel title="Needs attention" note={d.attention.length ? 'Demurrage comes first, then what has been stuck longest, then ships that are late.' : undefined}>
               {d.attention.length === 0 && <Typography color="text.secondary">Nothing is stuck, no free days are running out and there are no open issues.</Typography>}
               {d.attention.map((s) => (
                 <Box key={s.id} sx={{ ...row, py: 1.75, position: 'relative', display: 'flex', gap: 1.5, alignItems: 'flex-start', '&:hover': { bgcolor: '#F3F8FA' } }}>

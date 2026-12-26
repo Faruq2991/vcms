@@ -18,29 +18,36 @@ from app.models.organisation import as_utc
 
 
 class ShipmentStage(str, enum.Enum):
-    """In working order. The two PAAR stages exist only for shipments with a container."""
-    PAAR_APPLIED = "paar_applied"
-    PAAR_APPROVED = "paar_approved"
-    ARRIVED = "arrived"
+    """Where the cargo is, in working order."""
+    IN_TRANSIT = "in_transit"  # on its way; arrival_date is the expected day
+    ARRIVED = "arrived"  # from here on arrival_date is the day it landed
     DUTY_PAID = "duty_paid"
     EXAMINATION = "examination"
     RELEASED = "released"
     PICKED_UP = "picked_up"  # final
 
 
-STAGES = list(ShipmentStage)
-PAAR_STAGES = (ShipmentStage.PAAR_APPLIED, ShipmentStage.PAAR_APPROVED)
-STAGE_COLUMN = Enum(ShipmentStage, native_enum=False, length=20, values_callable=lambda e: [s.value for s in e])
+class PaarStatus(str, enum.Enum):
+    """Containers only. It runs beside the stages: the PAAR can come through before or after the ship does."""
+    NOT_APPLIED = "not_applied"
+    APPLIED = "applied"
+    APPROVED = "approved"
 
+
+def _by_value(kind) -> Enum:
+    return Enum(kind, native_enum=False, length=20, values_callable=lambda e: [s.value for s in e])
+
+
+STAGES = list(ShipmentStage)
+PAAR_STEPS = list(PaarStatus)
 
 # Papers a shipment should have, from which stage on. An assumption until checked with
-# working agents: change it here and every screen follows.
+# working agents: change it here and every screen follows. The PAAR itself is due once approved.
 EXPECTED_DOCUMENTS = [
     # (document, from this stage, only when there is a container)
-    (DocumentType.BILL_OF_LADING, ShipmentStage.PAAR_APPLIED, False),
-    (DocumentType.FORM_M, ShipmentStage.PAAR_APPLIED, True),
-    (DocumentType.COMMERCIAL_INVOICE, ShipmentStage.PAAR_APPLIED, True),
-    (DocumentType.PAAR, ShipmentStage.PAAR_APPROVED, True),
+    (DocumentType.BILL_OF_LADING, ShipmentStage.IN_TRANSIT, False),
+    (DocumentType.FORM_M, ShipmentStage.IN_TRANSIT, True),
+    (DocumentType.COMMERCIAL_INVOICE, ShipmentStage.IN_TRANSIT, True),
     (DocumentType.DUTY_RECEIPT, ShipmentStage.DUTY_PAID, False),
     (DocumentType.RELEASE_ORDER, ShipmentStage.RELEASED, False),
 ]
@@ -60,12 +67,15 @@ class Shipment(Base):
     port = Column(String(100), nullable=False)
     terminal = Column(String(100))
     bl_number = Column(String(100), index=True)  # bill of lading
-    arrival_date = Column(Date)
+    arrival_date = Column(Date)  # expected while in transit, actual afterwards
     expected_delivery = Column(Date)
 
-    paar_number = Column(String(50))  # containers only
+    # Containers only; empty for vehicles that came on their own
+    paar_status = Column(_by_value(PaarStatus))
+    paar_changed_at = Column(DateTime(timezone=True))
+    paar_number = Column(String(50))
 
-    stage = Column(STAGE_COLUMN, nullable=False, default=ShipmentStage.ARRIVED, index=True)
+    stage = Column(_by_value(ShipmentStage), nullable=False, default=ShipmentStage.IN_TRANSIT, index=True)
     stage_changed_at = Column(DateTime(timezone=True), nullable=False, server_default=func.now())
 
     # Who is working on it. Staff see only the shipments assigned to them.
@@ -84,31 +94,44 @@ class Shipment(Base):
     containers = relationship("Container", back_populates="shipment", cascade="all, delete-orphan", order_by="Container.id")
     assigned_to = relationship("User")
     issues = relationship("Issue", back_populates="shipment", cascade="all, delete-orphan", order_by="Issue.id")
-    history = relationship("StageChange", back_populates="shipment", cascade="all, delete-orphan", order_by="StageChange.id.desc()")
+    history = relationship("StageChange", back_populates="shipment", cascade="all, delete-orphan", order_by="StageChange.changed_at.desc(), StageChange.id.desc()")
     documents = relationship("Document", back_populates="shipment", cascade="all, delete-orphan")
     financials = relationship("Financials", back_populates="shipment", uselist=False, cascade="all, delete-orphan")
     audit_logs = relationship("AuditLog", back_populates="shipment", lazy="dynamic")
 
     @property
+    def stuck_on(self) -> list:
+        """
+        What isn't moving:
+        - stage: landed, and too long in one stage
+        - late: still in transit after the day it was expected
+        - paar: applied for too long ago without an approval
+        """
+        if self.stage == ShipmentStage.PICKED_UP:
+            return []
+        cutoff, found = stuck_cutoff(), []
+        if self.stage == ShipmentStage.IN_TRANSIT:
+            if self.arrival_date and self.arrival_date < today():
+                found.append("late")
+        elif as_utc(self.stage_changed_at) <= cutoff:
+            found.append("stage")
+        if self.paar_status == PaarStatus.APPLIED and self.paar_changed_at and as_utc(self.paar_changed_at) <= cutoff:
+            found.append("paar")
+        return found
+
+    @property
     def is_stuck(self) -> bool:
-        """
-        Too long in one stage. Two things are not "stuck": a finished shipment, and
-        a container whose PAAR is approved while its ship hasn't arrived yet.
-        """
-        cutoff = stuck_cutoff()
-        if self.stage == ShipmentStage.PICKED_UP or as_utc(self.stage_changed_at) > cutoff:
-            return False
-        waiting_for_ship = self.stage == ShipmentStage.PAAR_APPROVED and self.arrival_date and self.arrival_date > cutoff.date()
-        return not waiting_for_ship
+        return bool(self.stuck_on)
 
     @staticmethod
     def stuck_filter():
-        """The same rule as is_stuck, for database queries."""
+        """The same rule as stuck_on, for database queries."""
         cutoff = stuck_cutoff()
-        return and_(
-            Shipment.stage != ShipmentStage.PICKED_UP, Shipment.stage_changed_at <= cutoff,
-            or_(Shipment.stage != ShipmentStage.PAAR_APPROVED, Shipment.arrival_date.is_(None), Shipment.arrival_date <= cutoff.date()),
-        )
+        return and_(Shipment.stage != ShipmentStage.PICKED_UP, or_(
+            and_(Shipment.stage != ShipmentStage.IN_TRANSIT, Shipment.stage_changed_at <= cutoff),
+            and_(Shipment.stage == ShipmentStage.IN_TRANSIT, Shipment.arrival_date < today()),
+            and_(Shipment.paar_status == PaarStatus.APPLIED, Shipment.paar_changed_at <= cutoff),
+        ))
 
     @property
     def open_issues(self) -> list:
@@ -133,8 +156,11 @@ class Shipment(Base):
             return []
         have = {d.doc_type for d in self.documents}
         at = STAGES.index(self.stage)
-        return [doc for doc, since, container_only in EXPECTED_DOCUMENTS
-                if doc not in have and at >= STAGES.index(since) and (self.containers or not container_only)]
+        missing = [doc for doc, since, container_only in EXPECTED_DOCUMENTS
+                   if doc not in have and at >= STAGES.index(since) and (self.containers or not container_only)]
+        if self.paar_status == PaarStatus.APPROVED and DocumentType.PAAR not in have:
+            missing.append(DocumentType.PAAR)
+        return missing
 
     @property
     def needs_attention(self) -> bool:
@@ -173,14 +199,17 @@ class Shipment(Base):
 
 
 class StageChange(Base):
-    """Every move between stages: who, when, from, to, and why when it went back. Never edited."""
+    """
+    Every move, by whom, when, and why when it went back. Never edited.
+    from_stage and to_stage hold a stage, or "paar_" and a PAAR status for moves on that track.
+    """
     __tablename__ = "stage_history"
 
     id = Column(Integer, primary_key=True)
     organisation_id = Column(Integer, ForeignKey("organisations.id", ondelete="CASCADE"), nullable=False, index=True)
     shipment_id = Column(Integer, ForeignKey("shipments.id", ondelete="CASCADE"), nullable=False, index=True)
-    from_stage = Column(STAGE_COLUMN)
-    to_stage = Column(STAGE_COLUMN, nullable=False)
+    from_stage = Column(String(20))
+    to_stage = Column(String(20), nullable=False)
     reason = Column(String(500))
     changed_by_id = Column(Integer, ForeignKey("users.id", ondelete="SET NULL"))
     changed_at = Column(DateTime(timezone=True), nullable=False)

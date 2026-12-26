@@ -132,9 +132,12 @@ export interface User {
   created_at: string;
 }
 
-export type Stage = 'paar_applied' | 'paar_approved' | 'arrived' | 'duty_paid' | 'examination' | 'released' | 'picked_up';
+export type PaarStatus = 'not_applied' | 'applied' | 'approved';
+export type Stage = 'in_transit' | 'arrived' | 'duty_paid' | 'examination' | 'released' | 'picked_up';
 
-export interface StageChange { from_stage: Stage | null; to_stage: Stage; reason: string | null; by: string | null; changed_at: string }
+/** A stage, or "paar_" and a PAAR status for moves on that track. */
+export type Move = Stage | `paar_${PaarStatus}`;
+export interface StageChange { from_stage: Move | null; to_stage: Move; reason: string | null; by: string | null; changed_at: string }
 
 export interface Vehicle { vin: string; make: string; model: string; year: number; color?: string | null }
 
@@ -173,6 +176,10 @@ export interface ShipmentListItem {
   stage: Stage;
   stage_changed_at: string;
   is_stuck: boolean;
+  stuck_on: Array<'stage' | 'late' | 'paar'>;
+  /** Containers only */
+  paar_status: PaarStatus | null;
+  paar_changed_at: string | null;
   assigned_to_id?: number | null;
   assigned_to_name?: string | null;
   open_issues: Array<{ type: IssueType; opened_at: string }>;

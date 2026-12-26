@@ -9,8 +9,8 @@ import RouteIcon from '@mui/icons-material/Route';
 import { api } from '../services/api';
 import { useAuth, useReadOnly, useSolo } from '../hooks/useAuth';
 import { useAssignees } from '../components/AssigneeField';
-import type { Port, Shipment, Stage, Vehicle } from '../types';
-import { STAGES, cleanContainer, cleanVin, containerProblem, stagesFor, vinProblem } from '../shipments';
+import type { PaarStatus, Port, Shipment, Stage, Vehicle } from '../types';
+import { PAAR, PAAR_ORDER, STAGES, STAGE_ORDER, cleanContainer, cleanVin, containerProblem, todayIso, vinProblem } from '../shipments';
 import { CarIcon, ContainerIcon } from '../components/cargo';
 import { Badge, Banner, TINT, type IconType } from '../components/platform/look';
 import { Panel, errorText } from '../components/platform/shared';
@@ -101,11 +101,12 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
   const solo = useSolo();
   const assignees = useAssignees();
   const [assignee, setAssignee] = useState('');
-  const [chosenStage, setChosenStage] = useState<Stage | ''>('');
+  const [stage, setStage] = useState<Stage>(existing?.stage ?? 'in_transit');
+  const [chosenPaar, setChosenPaar] = useState<PaarStatus | ''>('');
+  // Duty is worked out from the PAAR, so by then it has been approved
+  const paar = chosenPaar || (STAGE_ORDER.indexOf(stage) >= STAGE_ORDER.indexOf('duty_paid') ? 'approved' : 'not_applied');
+  const coming = stage === 'in_transit';
   const [problem, setProblem] = useState('');
-  const stageOptions = stagesFor(boxes.length > 0);
-  // Until the person picks one: a container starts at PAAR, a vehicle at arrival.
-  const stage = chosenStage && stageOptions.includes(chosenStage) ? chosenStage : stageOptions[0];
   const field = (k: keyof typeof f, label: string, extra: object = {}) => (
     <TextField margin="dense" label={label} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} {...extra} />
   );
@@ -113,7 +114,7 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
   const save = useMutation({
     mutationFn: () => {
       const body = { ...f, vehicles: cars.map(carBody), containers: boxes.map((b) => ({ number: b.number, size: b.size, cargo_description: b.cargo, free_days: b.freeDays, free_days_start: b.freeStart, vehicles: b.cars.map(carBody) })) };
-      return existing ? api.patch<Shipment>(`/shipments/${existing.id}`, body) : api.post<Shipment>('/shipments', { ...body, stage, assigned_to_id: assignee ? Number(assignee) : null });
+      return existing ? api.patch<Shipment>(`/shipments/${existing.id}`, body) : api.post<Shipment>('/shipments', { ...body, stage, paar_status: boxes.length ? paar : null, assigned_to_id: assignee ? Number(assignee) : null });
     },
     onSuccess: (r) => {
       for (const key of ['shipments', 'dashboard', 'ports']) qc.invalidateQueries({ queryKey: [key] });
@@ -134,7 +135,8 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
       : badVin ? `Check the VIN ${badVin.vin}: ${vinProblem(badVin.vin)}`
       : badBox ? `Check container ${badBox.number}: ${containerProblem(badBox.number).error}`
       : emptyBox ? `Say what is in container ${emptyBox.number}: add a vehicle or describe the cargo.`
-      : halfClock ? `For container ${halfClock.number}, enter both the free days and the first free day.` : '';
+      : halfClock ? `For container ${halfClock.number}, enter both the free days and the first free day.`
+      : !coming && f.arrival_date > todayIso() && f.arrival_date !== existing?.arrival_date ? "The arrival date is still to come. Choose In transit as the current stage, or correct the date." : '';
     setProblem(p);
     save.reset();
     if (p) window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -172,13 +174,16 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
       {(!existing || boxes.length > 0) && (cars.length > 0 || boxes.length > 0) && (
         <Panel title="Progress" badge={<Badge Icon={RouteIcon} tint={TINT.blue} />}>
           <Box sx={two}>
-            {!existing && <TextField select margin="dense" label="Current stage" value={stage} onChange={(e) => setChosenStage(e.target.value as Stage)} helperText={STAGES[stage].meaning}>
-              {stageOptions.map((s) => <MenuItem key={s} value={s}>{STAGES[s].label}</MenuItem>)}
+            {!existing && <TextField select margin="dense" label="Current stage" value={stage} onChange={(e) => setStage(e.target.value as Stage)} helperText={STAGES[stage].meaning}>
+              {STAGE_ORDER.map((s) => <MenuItem key={s} value={s}>{STAGES[s].label}</MenuItem>)}
             </TextField>}
             {!existing && !staff && !solo && <TextField select margin="dense" label="Assigned to" value={assignee} onChange={(e) => setAssignee(e.target.value)} helperText="Staff only see the jobs assigned to them"
               InputLabelProps={{ shrink: true }} SelectProps={{ displayEmpty: true }}>
               <MenuItem value="">Nobody yet</MenuItem>
               {assignees.data?.map((a) => <MenuItem key={a.id} value={String(a.id)}>{a.full_name}</MenuItem>)}
+            </TextField>}
+            {!existing && boxes.length > 0 && <TextField select margin="dense" label="PAAR" value={paar} onChange={(e) => setChosenPaar(e.target.value as PaarStatus)} helperText="It can be applied for and approved while the ship is still at sea">
+              {PAAR_ORDER.map((k) => <MenuItem key={k} value={k}>{PAAR[k]}</MenuItem>)}
             </TextField>}
             {boxes.length > 0 && field('paar_number', 'PAAR number', { inputProps: { maxLength: 50 }, helperText: 'Add it once the PAAR is issued' })}
           </Box>
@@ -194,7 +199,7 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
             renderInput={(p) => <TextField {...p} margin="dense" label="Terminal" helperText={port ? 'Not in the list? Type its name.' : 'Choose the port first'} inputProps={{ ...p.inputProps, maxLength: 100 }} />} />
           {field('bl_number', 'Bill of lading number', { inputProps: { maxLength: 100 } })}
           <Box sx={{ display: { xs: 'none', sm: 'block' } }} />
-          {field('arrival_date', 'Arrival date', { helperText: 'Or the expected date, if the ship is still on its way', type: 'date', InputLabelProps: { shrink: true } })}
+          {field('arrival_date', coming ? 'Expected arrival date' : 'Arrival date', { helperText: coming ? 'We tell you if it is late' : 'The day it landed', type: 'date', InputLabelProps: { shrink: true }, ...(!coming && { inputProps: { max: todayIso() } }) })}
           {field('expected_delivery', 'Expected delivery', { type: 'date', InputLabelProps: { shrink: true } })}
         </Box>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>You can upload the bill of lading itself under Documents once this is saved.</Typography>

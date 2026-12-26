@@ -15,7 +15,7 @@ import { api } from '../services/api';
 import { useAuth, useReadOnly, useSolo } from '../hooks/useAuth';
 import AssigneeField from '../components/AssigneeField';
 import type { Shipment, Vehicle } from '../types';
-import { STAGES, freeDays, howLong } from '../shipments';
+import { PAAR, STAGES, due, freeDays, howLong, isPaarMove, moveLabel } from '../shipments';
 import StageProgress from '../components/StageProgress';
 import FinancialsTab from '../components/FinancialsTab';
 import IssuesTab from '../components/IssuesTab';
@@ -49,6 +49,7 @@ function Standing({ s }: { s: Shipment }) {
   const { paint, Icon, label } = CONDITIONS[conditionOf(s)];
   const clock = s.containers.filter((c) => c.last_free_day && c.days_left != null).sort((a, b) => a.days_left! - b.days_left!)[0];
   if (s.stage === 'picked_up') return <Hanging paint={paint} Icon={Icon} label="Finished" big="Picked up" small={`on ${day(s.stage_changed_at)}`} />;
+  if (s.stage === 'in_transit' && s.demurrage !== 'over') return <Hanging paint={paint} Icon={Icon} label={label} big={s.arrival_date ? due(s.arrival_date) : 'In transit'} small={s.arrival_date ? `Expected ${day(s.arrival_date)}` : 'No arrival date yet'} />;
   if (clock) return <Hanging paint={paint} Icon={Icon} label={label} big={freeDays(clock.days_left!)} small={clock.days_left === 0 ? 'Demurrage starts tomorrow' : `Last free day ${day(clock.last_free_day!)}`} />;
   return <Hanging paint={paint} Icon={Icon} label={label} big={STAGES[s.stage].label} small={`for ${howLong(s.stage_changed_at)}`} />;
 }
@@ -80,7 +81,7 @@ export default function ShipmentDetailPage() {
           value={s.missing_documents.length ? `${s.missing_documents.length} missing` : 'All in'} label={s.missing_documents.length ? 'papers usually needed by now' : 'the papers needed by now'} />
         <Figure Icon={ReportProblemIcon} tint={s.open_issues.length ? TINT.amber : TINT.green} onClick={() => setTab(1)}
           value={s.open_issues.length || 'None'} label={s.open_issues.length === 1 ? 'open issue' : 'open issues'} />
-        <Figure Icon={EventIcon} tint={TINT.blue} value={s.arrival_date ? day(s.arrival_date) : 'No date'} label="arrival" />
+        <Figure Icon={EventIcon} tint={TINT.blue} value={s.arrival_date ? day(s.arrival_date) : 'No date'} label={s.stage === 'in_transit' ? 'expected arrival' : 'arrived'} />
         {!staff && !solo && (
           <Paper variant="outlined" sx={{ p: 2, display: 'flex', gap: 1.5, alignItems: 'center' }}>
             <Badge Icon={PersonIcon} tint={TINT.blue} />
@@ -115,8 +116,8 @@ export default function ShipmentDetailPage() {
           </Box>
           <Box sx={{ minWidth: 0 }}>
             <Panel title="Arrival" badge={<Badge Icon={EventIcon} tint={TINT.blue} />}>
-              <Info rows={[['Port', s.port], ['Terminal', s.terminal], ['Bill of lading', s.bl_number], ...(s.containers.length ? [['PAAR number', s.paar_number] as [string, string | null | undefined]] : []),
-                ['Arrival date', s.arrival_date && day(s.arrival_date)], ['Expected delivery', s.expected_delivery && day(s.expected_delivery)]]} />
+              <Info rows={[['Port', s.port], ['Terminal', s.terminal], ['Bill of lading', s.bl_number], ...(s.containers.length ? [['PAAR', s.paar_status && PAAR[s.paar_status].replace('PAAR ', '').replace(/^./, (c) => c.toUpperCase())], ['PAAR number', s.paar_number]] as Array<[string, string | null | undefined]> : []),
+                [s.stage === 'in_transit' ? 'Expected arrival' : 'Arrived on', s.arrival_date && day(s.arrival_date)], ['Expected delivery', s.expected_delivery && day(s.expected_delivery)]]} />
             </Panel>
             <Panel title="Client" badge={<Badge Icon={PersonIcon} tint={TINT.blue} />}><Info rows={[['Name', s.client_name], ['Phone', s.client_phone], ['Email', s.client_email]]} /></Panel>
             {s.notes && <Panel title="Notes" badge={<Badge Icon={NotesIcon} tint={TINT.grey} />}><Typography sx={{ whiteSpace: 'pre-wrap' }}>{s.notes}</Typography></Panel>}
@@ -127,17 +128,21 @@ export default function ShipmentDetailPage() {
       {tab === 2 && <DocumentsTab shipment={s} />}
       {tab === 3 && <FinancialsTab shipmentId={s.id} />}
       {tab === 4 && (
-        <Panel title="Stage history" note="Every move is recorded and can't be edited.">
+        <Panel title="History" note="Every move is recorded and can't be edited.">
           {s.history.map((h, i) => {
-            const until = i === 0 ? (s.stage === 'picked_up' ? null : Date.now()) : s.history[i - 1].changed_at;
+            // How long it stayed there: until the next move on the same track. An approved PAAR and a pickup are the end of theirs.
+            const paar = isPaarMove(h.to_stage);
+            const later = s.history.slice(0, i).reverse().find((x) => isPaarMove(x.to_stage) === paar);
+            const over = h.to_stage === 'picked_up' || h.to_stage === 'paar_approved' || h.to_stage === 'paar_not_applied' || (paar && s.stage === 'picked_up');
+            const until = later ? later.changed_at : over ? null : Date.now();
             return (
               <Box key={h.changed_at + h.to_stage} sx={{ position: 'relative', pl: 3.5, pb: 2,
                 '&::before': { content: '""', position: 'absolute', left: 6, top: 8, bottom: i === s.history.length - 1 ? 'auto' : -8, width: 2, bgcolor: 'divider' },
-                '&::after': { content: '""', position: 'absolute', left: 0, top: 6, width: 14, height: 14, borderRadius: '3px', bgcolor: i ? '#9DB4CC' : 'primary.main' } }}>
-                <Typography sx={{ fontWeight: 650 }}>{STAGES[h.to_stage].label}{until && <Typography component="span" color="text.secondary"> for {howLong(h.changed_at, until)}{i === 0 && ' so far'}</Typography>}</Typography>
+                '&::after': { content: '""', position: 'absolute', left: 0, top: 6, width: 14, height: 14, borderRadius: isPaarMove(h.to_stage) ? '50%' : '3px', bgcolor: i ? '#9DB4CC' : 'primary.main' } }}>
+                <Typography sx={{ fontWeight: 650 }}>{moveLabel(h.to_stage)}{until && <Typography component="span" color="text.secondary"> for {howLong(h.changed_at, until)}{!later && ' so far'}</Typography>}</Typography>
                 {h.reason && <Typography variant="body2">{h.reason}</Typography>}
                 <Typography variant="body2" color="text.secondary">
-                  {new Date(h.changed_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}{h.by && ` by ${h.by}`}{h.from_stage && `, from ${STAGES[h.from_stage].label}`}
+                  {new Date(h.changed_at).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' })}{h.by && ` by ${h.by}`}{h.from_stage && `, from ${moveLabel(h.from_stage)}`}
                 </Typography>
               </Box>
             );

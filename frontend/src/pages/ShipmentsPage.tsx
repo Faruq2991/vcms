@@ -47,8 +47,8 @@ export default function ShipmentsPage() {
   return (
     <Box>
       <Banner title="Shipments" actions={!readOnly && <Button variant="contained" sx={yellowButton} startIcon={<AddIcon />} component={RouterLink} to="/shipments/new">Add shipment</Button>}
-        below={<Filters value={show === 'stuck' || show === 'issues' ? show : show ? '' : 'all'} onChange={(k) => set('show', k === 'all' ? '' : k)}
-          options={[{ key: 'all', label: 'All', count: counts?.total }, { key: 'stuck', label: 'Stuck', count: counts?.stuck }, { key: 'issues', label: 'With an open issue' }]} />}>
+        below={<Filters value={['stuck', 'issues', 'in_transit'].includes(show) ? show : show ? '' : 'all'} onChange={(k) => set('show', k === 'all' ? '' : k)}
+          options={[{ key: 'all', label: 'All', count: counts?.total }, { key: 'in_transit', label: 'In transit', count: counts && (counts.by_stage.in_transit ?? 0) }, { key: 'stuck', label: 'Stuck or late', count: counts?.stuck }, { key: 'issues', label: 'With an open issue' }]} />}>
         {staff ? 'The jobs assigned to you.' : 'Every vehicle and container you are clearing, and the ones you have finished.'}
       </Banner>
       <Box sx={{ maxWidth: WIDTH }}>
@@ -96,7 +96,7 @@ export default function ShipmentsPage() {
           ))}
           {!rows.length && (
             <Typography color="text.secondary" sx={{ p: 3 }}>
-              {staff && !filtered ? 'No jobs are assigned to you yet. A manager or the owner hands them out, and any shipment you add is yours.' : show === 'stuck' && !term ? 'Nothing is stuck. Every shipment has moved in the last day, is finished, or is waiting for its ship.' : filtered ? 'Nothing matches. Try part of a VIN, container number or client name.' : 'No shipments yet. Add the first vehicle or container you are clearing.'}
+              {staff && !filtered ? 'No jobs are assigned to you yet. A manager or the owner hands them out, and any shipment you add is yours.' : show === 'stuck' && !term ? 'Nothing is stuck. Every shipment has moved in the last day, is finished, or is on its way and on time.' : filtered ? 'Nothing matches. Try part of a VIN, container number or client name.' : 'No shipments yet. Add the first vehicle or container you are clearing.'}
             </Typography>
           )}
         </Paper>

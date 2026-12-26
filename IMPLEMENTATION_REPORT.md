@@ -499,3 +499,15 @@ Appearance only. No server, database or permission changes. The platform manager
 - **Team, Billing, Account and the add/edit form** match.
 - Colour always comes with an icon or words.
 - A solo agent with one seat no longer sees anything about assigning jobs, since there is nobody to assign them to.
+
+---
+
+# Addendum — Step 14: In transit, with PAAR beside it (December 26, 2026)
+
+- **In transit** is the first stage for vehicles and containers, and the default for new jobs, so a job can be logged before its ship arrives.
+- While in transit the arrival date is the expected day. Moving to Arrived asks for the real day. Cargo marked as arrived can't have an arrival date in the future.
+- A ship that is late is flagged with "Has it arrived?". One that is still on time is never flagged as stuck.
+- **PAAR** is no longer part of the stages. It has its own track (not applied, applied, approved) that can finish at sea or after landing. Containers only. A PAAR that waits 24 hours for approval is flagged.
+- Moves on both tracks are in the history, and moving either back needs a reason.
+- Migration 0010 converts existing jobs: those at a PAAR stage become in transit with that PAAR status; "Arrived" with a future arrival date becomes in transit; other containers count as PAAR approved, unless only an application was recorded.
+- For integrations: the stages `paar_applied` and `paar_approved` are gone, and there is a new `shipment.paar_changed` event.

@@ -1,8 +1,7 @@
-import type { DocumentType, IssueType, Shipment, Stage } from './types';
+import type { DocumentType, IssueType, Move, PaarStatus, Shipment, Stage } from './types';
 
 export const STAGES: Record<Stage, { label: string; meaning: string }> = {
-  paar_applied: { label: 'PAAR applied', meaning: 'Contents listed and the PAAR requested' },
-  paar_approved: { label: 'PAAR approved', meaning: 'PAAR issued' },
+  in_transit: { label: 'In transit', meaning: 'The cargo is still on its way' },
   arrived: { label: 'Arrived', meaning: 'The cargo has landed' },
   duty_paid: { label: 'Duty paid', meaning: 'Customs duty has been paid' },
   examination: { label: 'Examination', meaning: 'Waiting for or going through customs examination' },
@@ -10,11 +9,27 @@ export const STAGES: Record<Stage, { label: string; meaning: string }> = {
   picked_up: { label: 'Picked up', meaning: 'The cargo has left the port' },
 };
 export const STAGE_ORDER = Object.keys(STAGES) as Stage[];
-export const isPaar = (s: Stage) => s === 'paar_applied' || s === 'paar_approved';
-
-/** PAAR applies only when there is a container. */
-export const stagesFor = (hasContainer: boolean) => STAGE_ORDER.filter((s) => hasContainer || !isPaar(s));
 export const nextStage = (s: Shipment): Stage | undefined => STAGE_ORDER[STAGE_ORDER.indexOf(s.stage) + 1];
+
+/** Runs beside the stages, for containers only. */
+export const PAAR: Record<PaarStatus, string> = { not_applied: 'PAAR not applied yet', applied: 'PAAR applied', approved: 'PAAR approved' };
+export const PAAR_ORDER = Object.keys(PAAR) as PaarStatus[];
+export const isPaarMove = (m: Move): m is `paar_${PaarStatus}` => m.startsWith('paar_');
+export const moveLabel = (m: Move) => (isPaarMove(m) ? PAAR[m.slice(5) as PaarStatus] : STAGES[m]?.label ?? m);
+
+/** Today on this device, as a date field wants it. */
+export function todayIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+/** "Due in 8 days", "Due today", "3 days late". Dates only, so the time of day doesn't matter. */
+export function due(expected: string | null | undefined): string {
+  if (!expected) return 'No arrival date yet';
+  const left = Math.round((Date.parse(expected) - Date.parse(todayIso())) / 86_400_000);
+  if (left < 0) return `${days(-left)} late`;
+  return left === 0 ? 'Due today' : left === 1 ? 'Due tomorrow' : `Due in ${days(left)}`;
+}
 
 /** "less than an hour", "5 hours", "3 days" */
 export function howLong(from: string, to: string | number = Date.now()): string {

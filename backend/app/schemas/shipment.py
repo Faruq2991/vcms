@@ -4,11 +4,13 @@ from typing import Annotated, List, Literal, Optional
 
 from pydantic import BaseModel, BeforeValidator, ConfigDict, EmailStr, Field, StringConstraints, field_validator, model_validator
 
+from app.core.dates import today
 from app.models.document import DocumentType
 from app.models.issue import IssueType
-from app.models.shipment import PAAR_STAGES, ShipmentStage
+from app.models.shipment import STAGES, PaarStatus, ShipmentStage
 
 MAX_ITEMS = 50
+FUTURE_ARRIVAL = "It has arrived, so the arrival date can't be in the future. Choose In transit if it is still on its way"
 MAX_VEHICLES_PER_CONTAINER = 10  # four is the usual limit; racked containers can carry a few more
 
 
@@ -124,21 +126,33 @@ class ShipmentIn(BaseModel):
 
 
 class ShipmentCreate(ShipmentIn):
-    """`stage` is where the job already stands. By default a container starts at PAAR and a vehicle at arrival."""
-    stage: Optional[ShipmentStage] = None
+    """`stage` is where the job already stands. `paar_status` is for containers only."""
+    stage: ShipmentStage = ShipmentStage.IN_TRANSIT
+    paar_status: optional(PaarStatus) = None
     assigned_to_id: Optional[int] = None  # owners and managers only; staff always get their own
 
     @model_validator(mode="after")
     def stage_fits(self):
-        if self.stage is None:
-            self.stage = ShipmentStage.PAAR_APPLIED if self.containers else ShipmentStage.ARRIVED
-        elif self.stage in PAAR_STAGES and not self.containers:
-            raise ValueError("PAAR stages apply only to containers")
+        if not self.containers:
+            if self.paar_status is not None:
+                raise ValueError("PAAR applies only to containers")
+        elif self.paar_status is None:  # duty is worked out from the PAAR, so by then it has been approved
+            past_duty = STAGES.index(self.stage) >= STAGES.index(ShipmentStage.DUTY_PAID)
+            self.paar_status = PaarStatus.APPROVED if past_duty else PaarStatus.NOT_APPLIED
+        if self.stage != ShipmentStage.IN_TRANSIT and self.arrival_date and self.arrival_date > today():
+            raise ValueError(FUTURE_ARRIVAL)
         return self
 
 
 class StageIn(BaseModel):
     stage: ShipmentStage
+    reason: optional(text(500)) = None  # required when moving back
+    arrival_date: optional(date) = None  # the day it landed, when leaving "in transit". Today if not given
+
+
+class PaarIn(BaseModel):
+    status: PaarStatus
+    number: optional(text(50)) = None
     reason: optional(text(500)) = None  # required when moving back
 
 
@@ -149,8 +163,8 @@ class AssignIn(BaseModel):
 class StageChangeOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
-    from_stage: Optional[ShipmentStage] = None
-    to_stage: ShipmentStage
+    from_stage: Optional[str] = None
+    to_stage: str
     reason: Optional[str] = None
     by: Optional[str] = None
     changed_at: datetime
@@ -181,6 +195,9 @@ class ShipmentListOut(BaseModel):
     stage: ShipmentStage
     stage_changed_at: datetime
     is_stuck: bool
+    stuck_on: List[Literal["stage", "late", "paar"]] = []
+    paar_status: Optional[PaarStatus] = None
+    paar_changed_at: Optional[datetime] = None
     assigned_to_id: Optional[int] = None
     assigned_to_name: Optional[str] = None
     open_issues: List[OpenIssueOut] = []
