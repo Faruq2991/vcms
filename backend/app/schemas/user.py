@@ -65,6 +65,7 @@ class ChangeEmailIn(BaseModel):
 class TwoFactorLogin(BaseModel):
     challenge: str = Field(max_length=2000)
     code: str = Field(min_length=6, max_length=20)
+    trust_device: bool = False
 
 
 class PasswordIn(BaseModel):
@@ -136,6 +137,15 @@ class LoginOut(BaseModel):
     refresh_token: Optional[str] = None
     token_type: str = "bearer"
     two_factor_challenge: Optional[str] = None
+    can_trust_device: bool = False  # offer to skip the code here for 30 days
+
+
+class TrustedDeviceOut(BaseModel):
+    id: int
+    label: str
+    last_used_at: datetime
+    expires_at: datetime
+    this_device: bool
 
 
 class TwoFactorSetupOut(BaseModel):

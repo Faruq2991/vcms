@@ -42,13 +42,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const { data } = await api.post('/auth/login', { email, password });
-    if (data.two_factor_challenge) return data.two_factor_challenge as string;
+    if (data.two_factor_challenge) return { token: data.two_factor_challenge as string, canTrust: !!data.can_trust_device };
     await finish(data);
     return null;
   }, [finish]);
 
-  const answerTwoFactor = useCallback(async (challenge: string, code: string) => {
-    const { data } = await api.post<TokenResponse>('/auth/login/two-factor', { challenge, code });
+  const answerTwoFactor = useCallback(async (challenge: string, code: string, trustDevice: boolean) => {
+    const { data } = await api.post<TokenResponse>('/auth/login/two-factor', { challenge, code, trust_device: trustDevice });
     await finish(data);
   }, [finish]);
 
