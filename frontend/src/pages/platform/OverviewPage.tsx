@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { NAME } from '../../components/Brand';
 import { Link as RouterLink } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Box, Button, ButtonBase, CircularProgress, Link, Paper, Typography } from '@mui/material';
+import { Alert, Box, Button, CircularProgress, Link, Typography } from '@mui/material';
 import AccountBalanceIcon from '@mui/icons-material/AccountBalance';
 import AccessTimeIcon from '@mui/icons-material/AccessTime';
 import CheckCircleIcon from '@mui/icons-material/CheckCircle';
@@ -16,18 +16,13 @@ import { api } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import type { OrgSummary, PlatformOverview } from '../../types';
 import { NAVY } from '../../theme';
-import { Badge, TINT, clearButton, yellowButton, type IconType } from '../../components/platform/look';
+import { Badge, Figure, TINT, clearButton, greeting, yellowButton, type IconType } from '../../components/platform/look';
 import { Panel, errorText, naira, plural } from '../../components/platform/shared';
 import { Schedule } from '../../components/platform/Schedule';
 import { Trend } from '../../components/platform/Trend';
 import { Yard } from '../../components/platform/Yard';
 
 interface Task { key: string; Icon: IconType; tint: string; title: string; text: string; action: ReactNode }
-
-function greeting(): string {
-  const h = new Date().getHours();
-  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
-}
 
 function TaskRow({ t }: { t: Task }) {
   return (
@@ -39,24 +34,6 @@ function TaskRow({ t }: { t: Task }) {
       </Box>
       <Box sx={{ display: 'flex', gap: 1, flexShrink: 0, pl: { xs: 7, sm: 0 } }}>{t.action}</Box>
     </Box>
-  );
-}
-
-function Figure({ Icon, tint, value, label, to }: { Icon: IconType; tint: string; value: string | number; label: string; to?: string }) {
-  const body = (
-    <>
-      <Badge Icon={Icon} tint={tint} />
-      <Box sx={{ minWidth: 0 }}>
-        <Typography variant="h5" component="p" sx={{ lineHeight: 1.15 }}>{value}</Typography>
-        <Typography variant="body2" color="text.secondary">{label}</Typography>
-      </Box>
-    </>
-  );
-  const sx = { p: 2, display: 'flex', gap: 1.5, alignItems: 'flex-start', justifyContent: 'flex-start', textAlign: 'left', width: '100%', height: '100%' };
-  return (
-    <Paper variant="outlined" sx={{ overflow: 'hidden' }}>
-      {to ? <ButtonBase component={RouterLink} to={to} sx={{ ...sx, '&:hover, &.Mui-focusVisible': { bgcolor: '#F3F8FA' } }}>{body}</ButtonBase> : <Box sx={sx}>{body}</Box>}
-    </Paper>
   );
 }
 

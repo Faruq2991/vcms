@@ -25,16 +25,19 @@ export function StatusTag({ status }: { status: OrgStatus }) {
   );
 }
 
-export function Panel({ title, note, action, children, sx }: {
-  title?: string; note?: string; action?: ReactNode; children: ReactNode; sx?: SxProps;
+export function Panel({ title, note, action, badge, children, sx }: {
+  title?: string; note?: string; action?: ReactNode; badge?: ReactNode; children: ReactNode; sx?: SxProps;
 }) {
   return (
     <Paper variant="outlined" component="section" sx={{ p: { xs: 2, sm: 2.5 }, mb: 2.5, ...sx }}>
       {title && (
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 2, mb: note ? 2 : 1.5 }}>
-          <Box>
-            <Typography variant="h6" component="h2">{title}</Typography>
-            {note && <Typography variant="body2" color="text.secondary" sx={{ maxWidth: '70ch' }}>{note}</Typography>}
+          <Box sx={{ display: 'flex', gap: 1.5, alignItems: note ? 'flex-start' : 'center', minWidth: 0 }}>
+            {badge}
+            <Box sx={{ minWidth: 0 }}>
+              <Typography variant="h6" component="h2" sx={{ overflowWrap: 'anywhere' }}>{title}</Typography>
+              {note && <Typography variant="body2" color="text.secondary" sx={{ maxWidth: '70ch' }}>{note}</Typography>}
+            </Box>
           </Box>
           {action}
         </Box>

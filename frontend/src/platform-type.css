@@ -1,5 +1,5 @@
-/* The platform account's headings use Archivo's wide cut, like the lettering on containers.
-   It is a separate family so that customer pages never download it. */
+/* Headings behind the sign-in use Archivo's wide cut, like the lettering on containers.
+   It is a separate family so that the sign-in pages don't download it. */
 @font-face {
   font-family: 'Archivo Platform';
   font-display: swap;

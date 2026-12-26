@@ -27,6 +27,12 @@ export interface AuthContextValue {
 /** True when the organisation's trial or plan has ended: hide anything that adds or changes records. */
 export const useReadOnly = () => !!useAuth().user?.organisation?.is_read_only;
 
+/** A solo agent has nobody to hand jobs to, so anything about assigning is left out. */
+export const useSolo = () => {
+  const org = useAuth().user?.organisation;
+  return org?.account_type === 'individual' && org.total_seats <= 1;
+};
+
 export const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function useAuth(): AuthContextValue {

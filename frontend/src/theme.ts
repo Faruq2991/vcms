@@ -1,9 +1,16 @@
 import { createTheme, type ThemeOptions } from '@mui/material/styles';
 
-/** Harbour navy marks the platform area, so it is never confused with a customer's workspace. */
+declare module '@mui/material/styles' {
+  interface Theme { band: string }
+  interface ThemeOptions { band?: string }
+}
+
+/** Harbour navy marks the platform area, port blue a customer's workspace, so the two are never confused. */
 export const NAVY = '#10283F';
+const PORT_BLUE = '#0D4A7C';
 
 const base = {
+  band: PORT_BLUE,
   palette: {
     primary: { main: '#1565C0' },
     secondary: { main: '#E65100' },
@@ -26,16 +33,15 @@ const base = {
 
 export const theme = createTheme(base);
 
-/** Gantry-crane yellow: marks where you are and the main action, on navy only. */
+/** Gantry-crane yellow: marks where you are and the main action, on the dark band only. */
 export const CRANE = '#FFC940';
 const wide = { fontFamily: '"Archivo Platform", "Archivo Variable", "Segoe UI", system-ui, sans-serif', fontStretch: '118%' };
 
-/** The platform account's own look. Customer screens keep the theme above. */
-export const platformTheme = createTheme({
+/** Everything behind the sign-in: wide headings, rounder panels, a dark band on top. */
+const signedIn = {
   ...base,
   palette: {
     ...base.palette,
-    primary: { main: '#0E5E8F' },
     background: { default: '#EAF0F3' },
     text: { primary: '#12283A', secondary: '#4C6172' },
     divider: '#D5DFE5',
@@ -50,4 +56,7 @@ export const platformTheme = createTheme({
     ...base.components,
     MuiPaper: { styleOverrides: { outlined: { borderRadius: 10, borderColor: '#D5DFE5' } } },
   },
-});
+} satisfies ThemeOptions;
+
+export const customerTheme = createTheme(signedIn);
+export const platformTheme = createTheme({ ...signedIn, band: NAVY, palette: { ...signedIn.palette, primary: { main: '#0E5E8F' } } });

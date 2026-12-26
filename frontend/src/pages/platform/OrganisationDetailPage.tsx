@@ -15,8 +15,7 @@ import PhonelinkEraseIcon from '@mui/icons-material/PhonelinkErase';
 import SwapHorizIcon from '@mui/icons-material/SwapHoriz';
 import { api } from '../../services/api';
 import type { OrgDetail, PlanAdmin } from '../../types';
-import { CRANE } from '../../theme';
-import { Badge, Banner, PAGE, PAINT, PersonCircle, TINT, steel, yellowButton, type IconType } from '../../components/platform/look';
+import { Hanging, Badge, Banner, PAGE, PAINT, PersonCircle, TINT, yellowButton, type IconType } from '../../components/platform/look';
 import { Panel, STATUS, ago, day, errorText, naira, plural, timeLeft } from '../../components/platform/shared';
 
 type Action = 'payment' | 'trial' | 'plan' | 'seats' | 'suspend' | 'reactivate' | 'void' | 'phone';
@@ -79,21 +78,8 @@ const COVERED: Record<OrgDetail['status'], string> = { active: 'Paid up to', tri
 /** The customer's own container, hanging from the crane, with the time they have left painted on it. */
 function HangingContainer({ org }: { org: OrgDetail }) {
   const { Icon, label } = STATUS[org.status];
-  const time = org.access_ends_at ? timeLeft(org.access_ends_at) : 'No end date';
-  return (
-    <Box sx={{ maxWidth: 520, width: '100%', justifySelf: { md: 'end' } }}>
-      <Box aria-hidden sx={{ height: 8, bgcolor: CRANE, borderRadius: '1px', width: '46%', mx: 'auto', position: 'relative', mt: 1 }}>
-        <Box sx={{ position: 'absolute', left: 12, right: 12, top: 8, height: 14, borderLeft: '2px solid #fff', borderRight: '2px solid #fff' }} />
-      </Box>
-      <Box sx={{ ...steel, bgcolor: PAINT[org.status], mt: '14px', px: 2.5, py: 2, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', gap: 2, flexWrap: 'wrap' }}>
-        <Box>
-          <Typography variant="h5" component="p" sx={{ fontSize: { xs: 24, lg: 30 }, lineHeight: 1.15 }}>{time[0].toUpperCase() + time.slice(1)}</Typography>
-          {org.access_ends_at && <Typography sx={{ fontWeight: 500 }}>{COVERED[org.status]} {day(org.access_ends_at)}</Typography>}
-        </Box>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, fontWeight: 700 }}><Icon sx={{ fontSize: 20 }} />{label}</Box>
-      </Box>
-    </Box>
-  );
+  return <Hanging paint={PAINT[org.status]} Icon={Icon} label={label} big={org.access_ends_at ? timeLeft(org.access_ends_at) : 'No end date'}
+    small={org.access_ends_at && `${COVERED[org.status]} ${day(org.access_ends_at)}`} />;
 }
 
 function ActionDialog({ action, org, plans, busy, error, onClose, onRun }: {
