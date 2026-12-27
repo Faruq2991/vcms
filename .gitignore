@@ -17,3 +17,10 @@ uploads/
 .pytest_cache/
 *.tsbuildinfo
 nginx/certs/
+
+# Backups hold customer data
+*.sql
+*.sql.*
+*.dump
+*backup*/
+dodogwu-*

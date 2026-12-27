@@ -73,6 +73,15 @@ Decided by Faruq. A change that breaks one of these is a fault, even if everythi
 
 ## Changes
 
+### 21. Safer backups
+27 December 2026 · Pull request #21 · Database: no change
+
+- **What changed:** The README's backup command now saves in your home folder, and also copies the uploaded papers. Git ignores backup files inside the project folder.
+- **Why:** The old command saved the backup inside the project folder. The project is public, so customer data could have been uploaded to GitHub by mistake.
+- **Effect:** None on the app. Files ending in `.sql` or `.dump`, folders with "backup" in the name, and anything starting with `dodogwu-` are not sent to GitHub.
+- **If something goes wrong:** A backup made with the old command may still be in the project folder as `backup.sql`. Move it out with `mv backup.sql ~/`. If a file you do want on GitHub is being ignored, `git check-ignore -v FILE` shows the line responsible.
+- **Code:** `.gitignore`, `README.md`
+
 ### 20. This change log
 27 December 2026 · Pull request #20 · Database: no change
 
