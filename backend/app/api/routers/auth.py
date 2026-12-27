@@ -17,7 +17,7 @@ from app.config import get_settings
 from app.core.security import (
     DUMMY_HASH, create_token, get_client_ip, get_current_user, hash_password, load_user_from_token, verify_password,
 )
-from app.database import get_db
+from app.database import db_session
 from app.models.organisation import Invite, Organisation, as_utc
 from app.models.trusted_device import TrustedDevice
 from app.models.user import User, UserRole
@@ -82,7 +82,7 @@ def _require_code(db: Session, user: User, code: str, failure_status: int, allow
 
 @router.post("/signup", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
 @limiter.limit("10/hour")
-def signup(request: Request, payload: SignupIn, background: BackgroundTasks, db: Session = Depends(get_db)):
+def signup(request: Request, payload: SignupIn, background: BackgroundTasks, db: Session = db_session):
     email = payload.email.lower()
     if db.query(User).filter(User.email == email).first():
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="An account with this email already exists")
@@ -114,7 +114,7 @@ def signup(request: Request, payload: SignupIn, background: BackgroundTasks, db:
 
 @router.post("/login", response_model=LoginOut)
 @limiter.limit("20/minute")
-def login(request: Request, payload: LoginIn, db: Session = Depends(get_db)):
+def login(request: Request, payload: LoginIn, db: Session = db_session):
     user = db.query(User).filter(User.email == payload.email.lower()).first()
     # Always run one bcrypt verification so timing doesn't reveal whether the email exists.
     ok = verify_password(payload.password, user.hashed_password if user else DUMMY_HASH)
@@ -143,7 +143,7 @@ def _signed_in(db: Session, user: User, request: Request, details: dict | None =
 @router.post("/login/two-factor", response_model=LoginOut)
 @limiter.limit("20/minute")
 def login_two_factor(request: Request, response: Response, payload: TwoFactorLogin, background: BackgroundTasks,
-                     db: Session = Depends(get_db)):
+                     db: Session = db_session):
     user = load_user_from_token(payload.challenge, "two_factor", db)
     if not user.two_factor_enabled:
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Sign in again")
@@ -162,7 +162,7 @@ def login_two_factor(request: Request, response: Response, payload: TwoFactorLog
 
 
 @router.get("/trusted-devices", response_model=list[TrustedDeviceOut])
-def list_trusted_devices(request: Request, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def list_trusted_devices(request: Request, user: User = Depends(get_current_user), db: Session = db_session):
     here = trusted_devices.current(db, user, request)
     return [
         TrustedDeviceOut(id=d.id, label=d.label, last_used_at=d.last_used_at, expires_at=d.expires_at, this_device=here is not None and d.id == here.id)
@@ -172,7 +172,7 @@ def list_trusted_devices(request: Request, user: User = Depends(get_current_user
 
 @router.delete("/trusted-devices/{device_id}", status_code=status.HTTP_204_NO_CONTENT)
 def remove_trusted_device(device_id: int, request: Request, response: Response,
-                          user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+                          user: User = Depends(get_current_user), db: Session = db_session):
     device = db.query(TrustedDevice).filter(TrustedDevice.id == device_id, TrustedDevice.user_id == user.id).first()
     if device is None:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Device not found")
@@ -187,7 +187,7 @@ def remove_trusted_device(device_id: int, request: Request, response: Response,
 
 @router.post("/refresh", response_model=TokenOut)
 @limiter.limit("60/minute")
-def refresh(request: Request, db: Session = Depends(get_db)):
+def refresh(request: Request, db: Session = db_session):
     header = request.headers.get("Authorization", "")
     if not header.startswith("Bearer "):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Bearer token required")
@@ -197,7 +197,7 @@ def refresh(request: Request, db: Session = Depends(get_db)):
 
 @router.post("/accept-invite", response_model=TokenOut, status_code=status.HTTP_201_CREATED)
 @limiter.limit("10/hour")
-def accept_invite(request: Request, payload: AcceptInviteIn, background: BackgroundTasks, db: Session = Depends(get_db)):
+def accept_invite(request: Request, payload: AcceptInviteIn, background: BackgroundTasks, db: Session = db_session):
     token_hash = hashlib.sha256(payload.token.encode()).hexdigest()
     invite = db.query(Invite).filter(Invite.token_hash == token_hash).first()
     generic = HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Invite is invalid or has expired")
@@ -242,7 +242,7 @@ def get_me(current_user: User = Depends(get_current_user)):
 @limiter.limit("10/hour")
 def change_password(
     request: Request, payload: PasswordChange, background: BackgroundTasks,
-    user: User = Depends(get_current_user), db: Session = Depends(get_db),
+    user: User = Depends(get_current_user), db: Session = db_session,
 ):
     """Signs out every other device and ends all device trust. The caller gets fresh tokens and stays signed in."""
     if not verify_password(payload.current_password, user.hashed_password):
@@ -259,7 +259,7 @@ def change_password(
 
 @router.post("/verify-email", status_code=status.HTTP_204_NO_CONTENT)
 @limiter.limit("20/hour")
-def verify_email(request: Request, payload: LinkIn, db: Session = Depends(get_db)):
+def verify_email(request: Request, payload: LinkIn, db: Session = db_session):
     user = redeem_token(db, payload.token, "verify")
     if user is None:
         raise _bad_request("This link has expired or was already used. Sign in to get a new one.")
@@ -272,7 +272,7 @@ def verify_email(request: Request, payload: LinkIn, db: Session = Depends(get_db
 @router.post("/resend-verification", status_code=status.HTTP_204_NO_CONTENT)
 @limiter.limit("10/hour")
 def resend_verification(request: Request, background: BackgroundTasks,
-                        user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+                        user: User = Depends(get_current_user), db: Session = db_session):
     if user.email_verified:
         return
     if not settings.email_enabled:
@@ -284,7 +284,7 @@ def resend_verification(request: Request, background: BackgroundTasks,
 @router.post("/change-email", status_code=status.HTTP_204_NO_CONTENT)
 @limiter.limit("10/hour")
 def change_unverified_email(request: Request, payload: ChangeEmailIn, background: BackgroundTasks,
-                            user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+                            user: User = Depends(get_current_user), db: Session = db_session):
     """Fix a mistyped address. Only possible before it is confirmed."""
     if user.email_verified:
         raise _bad_request("This email is already confirmed")
@@ -325,7 +325,7 @@ def forgot_password(request: Request, payload: EmailIn, background: BackgroundTa
 
 @router.post("/reset-password", status_code=status.HTTP_204_NO_CONTENT)
 @limiter.limit("20/hour")
-def reset_password(request: Request, payload: PasswordReset, background: BackgroundTasks, db: Session = Depends(get_db)):
+def reset_password(request: Request, payload: PasswordReset, background: BackgroundTasks, db: Session = db_session):
     """Signs out every device. Two-factor stays on, so the link alone isn't enough to get in."""
     user = redeem_token(db, payload.token, "reset")
     if user is None:
@@ -342,7 +342,7 @@ def reset_password(request: Request, payload: PasswordReset, background: Backgro
 
 @router.post("/two-factor/setup", response_model=TwoFactorSetupOut)
 @limiter.limit("20/hour")
-def two_factor_setup(request: Request, payload: PasswordIn, user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+def two_factor_setup(request: Request, payload: PasswordIn, user: User = Depends(get_current_user), db: Session = db_session):
     if user.must_verify_email:
         raise _bad_request("Confirm your email address first")
     if user.two_factor_enabled:
@@ -357,7 +357,7 @@ def two_factor_setup(request: Request, payload: PasswordIn, user: User = Depends
 @router.post("/two-factor/enable", response_model=RecoveryCodesOut)
 @limiter.limit("20/minute")
 def two_factor_enable(request: Request, payload: CodeIn, background: BackgroundTasks,
-                      user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+                      user: User = Depends(get_current_user), db: Session = db_session):
     if user.two_factor_enabled or not user.totp_secret:
         raise _bad_request("Start the setup again")
     user = _require_code(db, user, payload.code, status.HTTP_400_BAD_REQUEST, allow_recovery=False)
@@ -374,7 +374,7 @@ def two_factor_enable(request: Request, payload: CodeIn, background: BackgroundT
 @router.post("/two-factor/disable", status_code=status.HTTP_204_NO_CONTENT)
 @limiter.limit("20/hour")
 def two_factor_disable(request: Request, payload: PasswordAndCode, background: BackgroundTasks,
-                       user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+                       user: User = Depends(get_current_user), db: Session = db_session):
     if not user.two_factor_enabled:
         raise _bad_request("Two-factor login is already off")
     if not verify_password(payload.password, user.hashed_password):
@@ -390,7 +390,7 @@ def two_factor_disable(request: Request, payload: PasswordAndCode, background: B
 @router.post("/two-factor/recovery-codes", response_model=RecoveryCodesOut)
 @limiter.limit("20/hour")
 def renew_recovery_codes(request: Request, payload: PasswordAndCode,
-                         user: User = Depends(get_current_user), db: Session = Depends(get_db)):
+                         user: User = Depends(get_current_user), db: Session = db_session):
     if not user.two_factor_enabled:
         raise _bad_request("Turn on two-factor login first")
     if not verify_password(payload.password, user.hashed_password):

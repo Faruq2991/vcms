@@ -30,6 +30,7 @@ This is the file to come back to when something goes wrong. It records every cha
 | A job is marked stuck or late | 8, 16 |
 | Demurrage or missing papers look wrong | 10 |
 | Costs, payments or balances look wrong | 4 |
+| The app is slow or stops answering when many people use it | 24 |
 | Asked for a code, not asked for a code, or locked out | 14, 7 |
 | Emails don't arrive | 7, 13 |
 | Colours or layout look wrong | 15, 12, 11 |
@@ -72,6 +73,15 @@ Decided by Faruq. A change that breaks one of these is a fault, even if everythi
 ---
 
 ## Changes
+
+### 24. A crowd can't freeze the app
+27 December 2026 · Pull request #24 · Database: no change
+
+- **What changed:** When it is very busy, requests wait in line, first come, first served. A request also gives its database connection back as soon as its answer is ready.
+- **Why:** In testing, 200 people opening pages at the same instant made every request wait for the others, and the app froze.
+- **Effect:** Nobody notices on a normal day. At very busy moments pages open more slowly but still open: 400 people at the same instant were all answered, the slowest after 14 seconds. A customer's slow webhook no longer holds up other people.
+- **If something goes wrong:** If pages are slow for everybody at busy times, the server needs more power. "QueuePool limit" in the backend's messages means this protection isn't working.
+- **Code:** `backend/app/core/busy.py`, `backend/app/database.py`, `backend/app/main.py`. Endpoints now use `db_session` instead of `Depends(get_db)`.
 
 ### 23. Newer versions of five libraries
 27 December 2026 · Pull request #23 · Edited and tested by Faruq · Database: no change

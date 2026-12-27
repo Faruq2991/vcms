@@ -18,7 +18,7 @@ from passlib.context import CryptContext
 from sqlalchemy.orm import Session
 
 from app.config import get_settings
-from app.database import get_db
+from app.database import db_session
 from app.models.user import User, UserRole
 
 settings = get_settings()
@@ -91,7 +91,7 @@ def load_user_from_token(token: str, expected_type: str, db: Session) -> User:
 
 def get_current_user(
     credentials: Optional[HTTPAuthorizationCredentials] = Depends(http_bearer),
-    db: Session = Depends(get_db),
+    db: Session = db_session,
 ) -> User:
     if credentials is None:
         raise HTTPException(

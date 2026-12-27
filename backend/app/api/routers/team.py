@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from app.config import get_settings
 from app.core.security import require_manager, ensure_writable, get_client_ip, require_owner
-from app.database import get_db
+from app.database import db_session
 from app.models.organisation import Invite, Organisation
 from app.models.shipment import Shipment, ShipmentStage
 from app.models.user import User, UserRole
@@ -30,19 +30,19 @@ settings = get_settings()
 
 
 @router.get("/members", response_model=List[UserOut])
-def list_members(db: Session = Depends(get_db), user: User = Depends(require_owner)):
+def list_members(db: Session = db_session, user: User = Depends(require_owner)):
     return db.query(User).filter(User.organisation_id == user.organisation_id).order_by(User.created_at).all()
 
 
 @router.get("/assignees", response_model=List[AssigneeOut])
-def list_assignees(db: Session = Depends(get_db), user: User = Depends(require_manager)):
+def list_assignees(db: Session = db_session, user: User = Depends(require_manager)):
     """Names to choose from when assigning a job."""
     return db.query(User).filter(
         User.organisation_id == user.organisation_id, User.is_active.is_(True)).order_by(User.full_name).all()
 
 
 @router.get("/invites", response_model=List[InviteOut])
-def list_invites(db: Session = Depends(get_db), user: User = Depends(require_owner)):
+def list_invites(db: Session = db_session, user: User = Depends(require_owner)):
     return db.query(Invite).filter(
         Invite.organisation_id == user.organisation_id,
         Invite.accepted_at.is_(None),
@@ -53,7 +53,7 @@ def list_invites(db: Session = Depends(get_db), user: User = Depends(require_own
 @router.post("/invites", response_model=InviteCreated, status_code=status.HTTP_201_CREATED)
 def create_invite(
     payload: InviteCreate, request: Request, background: BackgroundTasks,
-    db: Session = Depends(get_db), user: User = Depends(require_owner),
+    db: Session = db_session, user: User = Depends(require_owner),
 ):
     ensure_writable(user)
     org = db.get(Organisation, user.organisation_id)
@@ -86,7 +86,7 @@ def create_invite(
 
 
 @router.delete("/invites/{invite_id}", status_code=status.HTTP_204_NO_CONTENT)
-def revoke_invite(invite_id: int, db: Session = Depends(get_db), user: User = Depends(require_owner)):
+def revoke_invite(invite_id: int, db: Session = db_session, user: User = Depends(require_owner)):
     invite = db.query(Invite).filter(Invite.id == invite_id, Invite.organisation_id == user.organisation_id).first()
     if not invite:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Invite not found")
@@ -97,7 +97,7 @@ def revoke_invite(invite_id: int, db: Session = Depends(get_db), user: User = De
 @router.patch("/members/{member_id}", response_model=UserOut)
 def update_member(
     member_id: int, payload: MemberUpdate, request: Request,
-    db: Session = Depends(get_db), user: User = Depends(require_owner),
+    db: Session = db_session, user: User = Depends(require_owner),
 ):
     member = db.query(User).filter(User.id == member_id, User.organisation_id == user.organisation_id).first()
     if not member:
@@ -134,7 +134,7 @@ def update_member(
 @router.post("/members/{member_id}/reset-two-factor", response_model=UserOut)
 def reset_member_two_factor(
     member_id: int, request: Request, background: BackgroundTasks,
-    db: Session = Depends(get_db), user: User = Depends(require_owner),
+    db: Session = db_session, user: User = Depends(require_owner),
 ):
     """For someone who lost their phone and their recovery codes. They still need their password."""
     member = db.query(User).filter(User.id == member_id, User.organisation_id == user.organisation_id).first()

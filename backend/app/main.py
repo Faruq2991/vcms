@@ -10,6 +10,7 @@ from slowapi.errors import RateLimitExceeded
 
 from app.api.routers import auth, billing, dashboard, documents, financials, issues, platform, reference, shipments, team, webhooks
 from app.config import get_settings
+from app.core.busy import WaitInLine
 from app.core.limiter import limiter
 from app.bootstrap import init_database
 
@@ -32,6 +33,7 @@ app = FastAPI(
     openapi_url="/openapi.json",
 )
 
+app.add_middleware(WaitInLine)
 app.state.limiter = limiter
 app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
 

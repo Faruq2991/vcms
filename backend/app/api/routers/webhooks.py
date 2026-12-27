@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import ensure_writable, require_owner
 from app.core.tenancy import get_owned
-from app.database import get_db
+from app.database import db_session
 from app.models.user import User
 from app.models.webhook import Webhook
 from app.schemas.webhook import WebhookCreate, WebhookCreated, WebhookOut, WebhookUpdate
@@ -21,12 +21,12 @@ MAX_WEBHOOKS_PER_ORG = 10
 
 
 @router.get("", response_model=List[WebhookOut])
-def list_webhooks(db: Session = Depends(get_db), user: User = Depends(require_owner)):
+def list_webhooks(db: Session = db_session, user: User = Depends(require_owner)):
     return db.query(Webhook).filter(Webhook.organisation_id == user.organisation_id).order_by(Webhook.created_at.desc()).all()
 
 
 @router.post("", response_model=WebhookCreated, status_code=status.HTTP_201_CREATED)
-def create_webhook(payload: WebhookCreate, db: Session = Depends(get_db), user: User = Depends(require_owner)):
+def create_webhook(payload: WebhookCreate, db: Session = db_session, user: User = Depends(require_owner)):
     ensure_writable(user)
     count = db.query(Webhook).filter(Webhook.organisation_id == user.organisation_id).count()
     if count >= MAX_WEBHOOKS_PER_ORG:
@@ -41,7 +41,7 @@ def create_webhook(payload: WebhookCreate, db: Session = Depends(get_db), user: 
 
 
 @router.patch("/{webhook_id}", response_model=WebhookOut)
-def update_webhook(webhook_id: int, payload: WebhookUpdate, db: Session = Depends(get_db), user: User = Depends(require_owner)):
+def update_webhook(webhook_id: int, payload: WebhookUpdate, db: Session = db_session, user: User = Depends(require_owner)):
     hook = get_owned(db, Webhook, webhook_id, user, "Webhook")
     data = payload.model_dump(exclude_unset=True)
     if data.get("events") is not None:
@@ -55,7 +55,7 @@ def update_webhook(webhook_id: int, payload: WebhookUpdate, db: Session = Depend
 
 
 @router.delete("/{webhook_id}", status_code=status.HTTP_204_NO_CONTENT)
-def delete_webhook(webhook_id: int, db: Session = Depends(get_db), user: User = Depends(require_owner)):
+def delete_webhook(webhook_id: int, db: Session = db_session, user: User = Depends(require_owner)):
     hook = get_owned(db, Webhook, webhook_id, user, "Webhook")
     db.delete(hook)
     db.commit()

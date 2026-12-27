@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import current_member, get_client_ip, writes_need_live_plan
 from app.core.tenancy import get_owned
-from app.database import get_db
+from app.database import db_session
 from app.models.issue import Issue
 from app.models.shipment import Shipment, ShipmentStage
 from app.models.user import User
@@ -32,7 +32,7 @@ def _log(db, request, user, issue: Issue, action: str, **changes) -> None:
 
 
 @router.get("", response_model=List[IssueOut])
-def list_issues(shipment_id: int, db: Session = Depends(get_db), user: User = Depends(current_member)):
+def list_issues(shipment_id: int, db: Session = db_session, user: User = Depends(current_member)):
     """Open ones first, oldest at the top; then closed ones, newest first."""
     issues = get_owned(db, Shipment, shipment_id, user, "Shipment").issues
     still_open = sorted((i for i in issues if i.closed_at is None), key=lambda i: (i.opened_at, i.id))
@@ -41,7 +41,7 @@ def list_issues(shipment_id: int, db: Session = Depends(get_db), user: User = De
 
 @router.post("", response_model=IssueOut, status_code=status.HTTP_201_CREATED)
 def open_issue(shipment_id: int, payload: IssueIn, request: Request,
-               db: Session = Depends(get_db), user: User = Depends(current_member)):
+               db: Session = db_session, user: User = Depends(current_member)):
     shipment = get_owned(db, Shipment, shipment_id, user, "Shipment")
     if shipment.stage == ShipmentStage.PICKED_UP:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This shipment is finished. Move it back first.")
@@ -61,7 +61,7 @@ def open_issue(shipment_id: int, payload: IssueIn, request: Request,
 
 @router.patch("/{issue_id}", response_model=IssueOut)
 def update_issue(shipment_id: int, issue_id: int, payload: IssueUpdate, request: Request,
-                 db: Session = Depends(get_db), user: User = Depends(current_member)):
+                 db: Session = db_session, user: User = Depends(current_member)):
     issue = _get_issue(db, shipment_id, issue_id, user)
     if issue.closed_at:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This issue is closed. Reopen it to change it.")
@@ -79,7 +79,7 @@ def update_issue(shipment_id: int, issue_id: int, payload: IssueUpdate, request:
 
 @router.post("/{issue_id}/close", response_model=IssueOut)
 def close_issue(shipment_id: int, issue_id: int, payload: IssueClose, request: Request,
-                db: Session = Depends(get_db), user: User = Depends(current_member)):
+                db: Session = db_session, user: User = Depends(current_member)):
     issue = _get_issue(db, shipment_id, issue_id, user)
     if issue.closed_at:
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="This issue is already closed")
@@ -91,7 +91,7 @@ def close_issue(shipment_id: int, issue_id: int, payload: IssueClose, request: R
 
 @router.post("/{issue_id}/reopen", response_model=IssueOut)
 def reopen_issue(shipment_id: int, issue_id: int, request: Request,
-                 db: Session = Depends(get_db), user: User = Depends(current_member)):
+                 db: Session = db_session, user: User = Depends(current_member)):
     """For one closed by mistake or that came back. The clock carries on from when it first began."""
     issue = _get_issue(db, shipment_id, issue_id, user)
     if issue.closed_at is None:

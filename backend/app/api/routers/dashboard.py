@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 
 from app.core.security import current_member
 from app.core.tenancy import visible_shipments
-from app.database import get_db
+from app.database import db_session
 from app.models.audit_log import AuditLog
 from app.models.financials import Financials, PaymentRecord
 from app.models.shipment import Shipment, ShipmentStage
@@ -30,7 +30,7 @@ def _urgency(s: Shipment) -> tuple:
 
 
 @router.get("")
-def get_dashboard(db: Session = Depends(get_db), user: User = Depends(current_member)):
+def get_dashboard(db: Session = db_session, user: User = Depends(current_member)):
     visible = visible_shipments(user)
     active = db.query(Shipment).options(
         selectinload(Shipment.vehicles), selectinload(Shipment.containers), selectinload(Shipment.issues),

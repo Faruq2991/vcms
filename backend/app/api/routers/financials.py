@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import current_member, get_client_ip, require_manager, writes_need_live_plan
 from app.core.tenancy import get_owned
-from app.database import get_db
+from app.database import db_session
 from app.models.financials import Financials, PaymentRecord
 from app.models.user import User
 from app.models.shipment import Shipment
@@ -33,14 +33,14 @@ def _get_fin(db: Session, shipment_id: int, user: User) -> Financials:
 
 
 @router.get("", response_model=FinancialsOut)
-def get_financials(shipment_id: int, db: Session = Depends(get_db), user: User = Depends(current_member)):
+def get_financials(shipment_id: int, db: Session = db_session, user: User = Depends(current_member)):
     return FinancialsOut.from_orm_with_computed(_get_fin(db, shipment_id, user))
 
 
 @router.patch("", response_model=FinancialsOut)
 def update_costs(
     shipment_id: int, payload: FinancialsUpdate, request: Request,
-    db: Session = Depends(get_db), user: User = Depends(require_manager),
+    db: Session = db_session, user: User = Depends(require_manager),
 ):
     fin = _get_fin(db, shipment_id, user)
     changes = {}
@@ -60,7 +60,7 @@ def update_costs(
 @router.post("/payments", response_model=PaymentOut, status_code=status.HTTP_201_CREATED)
 def record_payment(
     shipment_id: int, payload: PaymentIn, request: Request, background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db), user: User = Depends(require_manager),
+    db: Session = db_session, user: User = Depends(require_manager),
 ):
     fin = _get_fin(db, shipment_id, user)
     shipment = db.get(Shipment, shipment_id)
@@ -85,14 +85,14 @@ def record_payment(
 
 
 @router.get("/payments", response_model=List[PaymentOut])
-def list_payments(shipment_id: int, db: Session = Depends(get_db), user: User = Depends(current_member)):
+def list_payments(shipment_id: int, db: Session = db_session, user: User = Depends(current_member)):
     return _get_fin(db, shipment_id, user).payments
 
 
 @router.post("/payments/{payment_id}/void", response_model=FinancialsOut)
 def void_payment(
     shipment_id: int, payment_id: int, request: Request,
-    db: Session = Depends(get_db), user: User = Depends(require_manager),
+    db: Session = db_session, user: User = Depends(require_manager),
 ):
     fin = _get_fin(db, shipment_id, user)
     payment = next((p for p in fin.payments if p.id == payment_id and p.voided_at is None), None)
