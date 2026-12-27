@@ -73,6 +73,14 @@ Decided by Faruq. A change that breaks one of these is a fault, even if everythi
 
 ## Changes
 
+### 22. The add cards sit below a job's details
+27 December 2026 · Pull request #22 · Database: no change
+
+- **What changed:** On Add shipment and Edit shipment, the "Add another vehicle" and "Add a container" cards moved below Arrival, just above Client.
+- **Why:** They sat between the vehicle and its Progress and Arrival sections, which split one job's details in two.
+- **Effect:** Screen only. On an empty form the cards are still at the top, because that is the first choice to make.
+- **Code:** `frontend/src/pages/ShipmentFormPage.tsx`
+
 ### 21. Safer backups
 27 December 2026 · Pull request #21 · Database: no change
 
