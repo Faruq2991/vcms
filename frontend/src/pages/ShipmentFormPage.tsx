@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
 import { Link as RouterLink, Navigate, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Alert, Autocomplete, Box, Button, ButtonBase, CircularProgress, MenuItem, TextField, Typography } from '@mui/material';
+import { Alert, Autocomplete, Box, Button, ButtonBase, CircularProgress, Link, MenuItem, TextField, Typography } from '@mui/material';
 import EventIcon from '@mui/icons-material/Event';
 import NotesIcon from '@mui/icons-material/Notes';
 import PersonIcon from '@mui/icons-material/Person';
@@ -106,6 +106,8 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
   const pastDuty = needsPaar(stage); // so its PAAR was approved
   const paar = pastDuty ? 'approved' : chosenPaar || 'not_applied';
   const coming = stage === 'in_transit';
+  // It can't have landed on a day that is still to come. A date that was already saved is left alone.
+  const clash = !coming && f.arrival_date > todayIso() && f.arrival_date !== existing?.arrival_date;
   const [problem, setProblem] = useState('');
   const field = (k: keyof typeof f, label: string, extra: object = {}) => (
     <TextField margin="dense" label={label} value={f[k]} onChange={(e) => setF({ ...f, [k]: e.target.value })} {...extra} />
@@ -136,7 +138,7 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
       : badBox ? `Check container ${badBox.number}: ${containerProblem(badBox.number).error}`
       : emptyBox ? `Say what is in container ${emptyBox.number}: add a vehicle or describe the cargo.`
       : halfClock ? `For container ${halfClock.number}, enter both the free days and the first free day.`
-      : !coming && f.arrival_date > todayIso() && f.arrival_date !== existing?.arrival_date ? "The arrival date is still to come. Choose In transit as the current stage, or correct the date." : '';
+      : clash ? `The arrival date is still to come, but the job is marked ${STAGES[stage].label}. See the message under the arrival date.` : '';
     setProblem(p);
     save.reset();
     if (p) window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -199,9 +201,16 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
             renderInput={(p) => <TextField {...p} margin="dense" label="Terminal" helperText={port ? 'Not in the list? Type its name.' : 'Choose the port first'} inputProps={{ ...p.inputProps, maxLength: 100 }} />} />
           {field('bl_number', 'Bill of lading number', { inputProps: { maxLength: 100 } })}
           <Box sx={{ display: { xs: 'none', sm: 'block' } }} />
-          {field('arrival_date', coming ? 'Expected arrival date' : 'Arrival date', { helperText: coming ? 'We tell you if it is late' : 'The day it landed', type: 'date', InputLabelProps: { shrink: true }, ...(!coming && { inputProps: { max: todayIso() } }) })}
+          {field('arrival_date', coming ? 'Expected arrival date' : 'Arrival date', { helperText: coming ? 'We tell you if it is late' : 'The day it landed', type: 'date', InputLabelProps: { shrink: true }, error: clash })}
           {field('expected_delivery', 'Expected delivery', { type: 'date', InputLabelProps: { shrink: true } })}
         </Box>
+        {clash && (
+          <Alert severity="warning" sx={{ mt: 1.5 }} action={!existing && <Button color="inherit" size="small" onClick={() => { setStage('in_transit'); setProblem(''); }}>Set to In transit</Button>}>
+            {existing
+              ? <>This job is marked {STAGES[stage].label}, so it can't arrive on a later day. If the ship is still coming, <Link component={RouterLink} to={`/shipments/${existing.id}`}>open the job</Link>, choose Other stage, then In transit. After that you can set the expected date here.</>
+              : <>This job is marked {STAGES[stage].label}, but that day is still to come. Is the ship still on its way?</>}
+          </Alert>
+        )}
         <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>You can upload the bill of lading itself under Documents once this is saved.</Typography>
       </Panel>
 
