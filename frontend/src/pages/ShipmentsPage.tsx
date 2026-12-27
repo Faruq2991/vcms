@@ -1,7 +1,7 @@
 import { useDeferredValue, useState } from 'react';
-import { Link as RouterLink, useSearchParams } from 'react-router-dom';
+import { Link as RouterLink, useLocation, useSearchParams } from 'react-router-dom';
 import { keepPreviousData, useInfiniteQuery, useQuery } from '@tanstack/react-query';
-import { Alert, Box, Button, CircularProgress, Link, MenuItem, Paper, TextField, Typography } from '@mui/material';
+import { Alert, Box, Button, Chip, CircularProgress, Link, MenuItem, Paper, TextField, Typography } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import ChevronRightIcon from '@mui/icons-material/ChevronRight';
 import SearchIcon from '@mui/icons-material/Search';
@@ -27,13 +27,15 @@ export default function ShipmentsPage() {
   const counts = useQuery<DashboardData>({ queryKey: ['dashboard'], queryFn: () => api.get('/dashboard').then((r) => r.data) }).data?.shipments;
   const assignees = useAssignees();
   const who = params.get('who') ?? '';
+  const client = params.get('client') ?? '';
+  const saved = Number(useLocation().state?.saved) || 0; // just added together
   const [search, setSearch] = useState('');
   const term = useDeferredValue(search.trim());
 
   const { data, isLoading, error, fetchNextPage, hasNextPage, isFetchingNextPage } = useInfiniteQuery({
-    queryKey: ['shipments', term, show, who],
+    queryKey: ['shipments', term, show, who, client],
     queryFn: ({ pageParam }) => api.get<ShipmentListItem[]>('/shipments', {
-      params: { search: term || undefined, ...(show === 'stuck' ? { stuck: true } : show === 'issues' ? { issues: true } : { stage: show || undefined }), assigned_to: who || undefined, skip: pageParam, limit: PAGE },
+      params: { search: term || undefined, ...(show === 'stuck' ? { stuck: true } : show === 'issues' ? { issues: true } : { stage: show || undefined }), assigned_to: who || undefined, client: client || undefined, skip: pageParam, limit: PAGE },
     }).then((r) => r.data),
     initialPageParam: 0,
     getNextPageParam: (last, pages) => (last.length === PAGE ? pages.length * PAGE : undefined),
@@ -41,7 +43,7 @@ export default function ShipmentsPage() {
   });
   const rows = data?.pages.flat() ?? [];
   const set = (key: string, value: string) => setParams((p) => { if (value) p.set(key, value); else p.delete(key); return p; });
-  const filtered = !!term || !!show || !!who;
+  const filtered = !!term || !!show || !!who || !!client;
   const cols = { display: 'grid', gridTemplateColumns: { xs: 'minmax(0, 1fr) minmax(0, 1fr)', lg: 'minmax(0, 2.4fr) minmax(0, 1.2fr) minmax(0, 1.6fr) minmax(0, 1.5fr) minmax(0, .9fr) 20px' }, columnGap: 2, rowGap: 1, px: { xs: 2, sm: 2.5 }, alignItems: 'center' };
 
   return (
@@ -68,6 +70,8 @@ export default function ShipmentsPage() {
         </TextField>}
       </Box>
 
+      {saved > 1 && client && <Alert severity="success" sx={{ mb: 2 }}>{saved} jobs saved for {client}. Each one now moves on its own.</Alert>}
+      {client && <Chip label={`Client: ${client}`} onDelete={() => set('client', '')} sx={{ mb: 2, maxWidth: '100%', bgcolor: '#fff', border: '1px solid', borderColor: 'divider' }} />}
       {error && <Alert severity="error">{errorText(error)}</Alert>}
       {isLoading && <Box display="flex" justifyContent="center" mt={6}><CircularProgress /></Box>}
       {data && (

@@ -114,7 +114,7 @@ def test_no_way_round_the_paar_rule_when_adding_or_editing(client):
         assert client.post("/api/shipments", json=shipment_payload(**BOX, stage="released", paar_status=status), headers=h).status_code == 422
     assert create(client, h, **BOX, stage="released", paar_status="approved")["stage"] == "released"
     car = create(client, h, stage="duty_paid")  # vehicles never need one
-    extra = {"containers": [{"number": "CSQU3054383", "cargo_description": "x"}]}
+    extra = {"vehicles": [], "containers": [{"number": "CSQU3054383", "cargo_description": "x"}]}
     assert client.patch(f"/api/shipments/{car['id']}", json=extra, headers=h).status_code == 422
     move(client, h, car, "arrived", reason="x")
     assert client.patch(f"/api/shipments/{car['id']}", json=extra, headers=h).json()["paar_status"] == "not_applied"

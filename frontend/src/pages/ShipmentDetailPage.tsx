@@ -14,13 +14,14 @@ import ReportProblemIcon from '@mui/icons-material/ReportProblem';
 import { api } from '../services/api';
 import { useAuth, useReadOnly, useSolo } from '../hooks/useAuth';
 import AssigneeField from '../components/AssigneeField';
-import type { Shipment, Vehicle } from '../types';
+import type { Shipment, ShipmentListItem, Vehicle } from '../types';
 import { PAAR, STAGES, due, freeDays, howLong, isPaarMove, moveLabel } from '../shipments';
+import StageLabel from '../components/StageLabel';
 import StageProgress from '../components/StageProgress';
 import FinancialsTab from '../components/FinancialsTab';
 import IssuesTab from '../components/IssuesTab';
 import DocumentsTab from '../components/DocumentsTab';
-import { CONDITIONS, CarIcon, ContainerIcon, conditionOf } from '../components/cargo';
+import { CONDITIONS, CarIcon, CargoBox, ContainerIcon, conditionOf } from '../components/cargo';
 import { Badge, Banner, Figure, Hanging, PAGE, TINT, clearButton } from '../components/platform/look';
 import { Panel, day, errorText } from '../components/platform/shared';
 
@@ -29,6 +30,29 @@ function Info({ rows }: { rows: Array<[string, string | null | undefined]> }) {
     <Box component="dl" sx={{ m: 0, display: 'grid', gridTemplateColumns: { xs: '110px minmax(0, 1fr)', sm: '150px minmax(0, 1fr)' }, rowGap: 1, columnGap: 2, '& dt': { color: 'text.secondary' }, '& dd': { m: 0, overflowWrap: 'anywhere' } }}>
       {rows.map(([label, value]) => <Box key={label} sx={{ display: 'contents' }}><dt>{label}</dt><dd>{value || 'Not given'}</dd></Box>)}
     </Box>
+  );
+}
+
+const MORE = 5;
+
+/** A client often has several jobs at once, for example a RoRo car and a container from the same trip. */
+function OtherJobs({ s }: { s: Shipment }) {
+  const { data } = useQuery<ShipmentListItem[]>({ queryKey: ['shipments', 'client', s.client_name], queryFn: () => api.get('/shipments', { params: { client: s.client_name, limit: MORE + 2 } }).then((r) => r.data) });
+  const others = data?.filter((o) => o.id !== s.id) ?? [];
+  if (!others.length) return null;
+  return (
+    <Panel title={`Other jobs for ${s.client_name}`}>
+      {others.slice(0, MORE).map((o) => (
+        <Box key={o.id} sx={{ py: 1.25, borderTop: '1px solid', borderColor: 'divider', display: 'flex', gap: 1.5, alignItems: 'center' }}>
+          <CargoBox shipment={o} />
+          <Box sx={{ minWidth: 0 }}>
+            <Link component={RouterLink} to={`/shipments/${o.id}`} sx={{ fontWeight: 600, overflowWrap: 'anywhere' }}>{o.title}</Link>
+            <StageLabel shipment={o} />
+          </Box>
+        </Box>
+      ))}
+      {others.length > MORE && <Button size="small" component={RouterLink} to={`/shipments?client=${encodeURIComponent(s.client_name)}`} sx={{ mt: 1 }}>See all</Button>}
+    </Panel>
   );
 }
 
@@ -54,8 +78,13 @@ function Standing({ s }: { s: Shipment }) {
   return <Hanging paint={paint} Icon={Icon} label={label} big={STAGES[s.stage].label} small={`for ${howLong(s.stage_changed_at)}`} />;
 }
 
+/** A fresh page for each job, so an open tab or a half-typed box never carries over to the next one. */
 export default function ShipmentDetailPage() {
-  const { id } = useParams();
+  const { id = '' } = useParams();
+  return <ShipmentDetail key={id} id={id} />;
+}
+
+function ShipmentDetail({ id }: { id: string }) {
   const readOnly = useReadOnly();
   const staff = useAuth().user?.role === 'staff';
   const solo = useSolo();
@@ -120,6 +149,7 @@ export default function ShipmentDetailPage() {
                 [s.stage === 'in_transit' ? 'Expected arrival' : 'Arrived on', s.arrival_date && day(s.arrival_date)], ['Expected delivery', s.expected_delivery && day(s.expected_delivery)]]} />
             </Panel>
             <Panel title="Client" badge={<Badge Icon={PersonIcon} tint={TINT.blue} />}><Info rows={[['Name', s.client_name], ['Phone', s.client_phone], ['Email', s.client_email]]} /></Panel>
+            <OtherJobs s={s} />
             {s.notes && <Panel title="Notes" badge={<Badge Icon={NotesIcon} tint={TINT.grey} />}><Typography sx={{ whiteSpace: 'pre-wrap' }}>{s.notes}</Typography></Panel>}
           </Box>
         </Box>

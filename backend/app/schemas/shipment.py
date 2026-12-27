@@ -10,6 +10,8 @@ from app.models.issue import IssueType
 from app.models.shipment import PaarStatus, ShipmentStage, needs_paar
 
 MAX_ITEMS = 50
+MAX_JOBS = 20  # saved together
+ONE_JOB = "A vehicle that came on its own is a separate job. Save it by itself, not with a container or another vehicle"
 PAAR_FIRST = "The PAAR must be approved before duty can be paid"
 FUTURE_ARRIVAL = "It has arrived, so the arrival date can't be in the future. Choose In transit if it is still on its way"
 MAX_VEHICLES_PER_CONTAINER = 10  # four is the usual limit; racked containers can carry a few more
@@ -126,11 +128,25 @@ class ShipmentIn(BaseModel):
         return self
 
 
+def mixes_jobs(loose_vehicles: int, containers: int) -> bool:
+    """
+    One bill of lading is one job. A RoRo vehicle lands, clears and leaves on its own, so it never
+    shares a job with a container or another RoRo vehicle. Containers may share one.
+    """
+    return loose_vehicles > 1 or (loose_vehicles == 1 and containers > 0)
+
+
 class ShipmentCreate(ShipmentIn):
     """`stage` is where the job already stands. `paar_status` is for containers only."""
     stage: ShipmentStage = ShipmentStage.IN_TRANSIT
     paar_status: optional(PaarStatus) = None
     assigned_to_id: Optional[int] = None  # owners and managers only; staff always get their own
+
+    @model_validator(mode="after")
+    def one_job(self):
+        if mixes_jobs(len(self.vehicles), len(self.containers)):
+            raise ValueError(ONE_JOB)
+        return self
 
     @model_validator(mode="after")
     def stage_fits(self):
@@ -143,6 +159,18 @@ class ShipmentCreate(ShipmentIn):
             raise ValueError(PAAR_FIRST)
         if self.stage != ShipmentStage.IN_TRANSIT and self.arrival_date and self.arrival_date > today():
             raise ValueError(FUTURE_ARRIVAL)
+        return self
+
+
+class ShipmentBatch(BaseModel):
+    """Several jobs added from one form, for example a RoRo car and a container for the same client. All are saved, or none."""
+    shipments: List[ShipmentCreate] = Field(min_length=1, max_length=MAX_JOBS)
+
+    @model_validator(mode="after")
+    def no_repeated_vins(self):
+        vins = [v.vin for s in self.shipments for v in s.all_vehicles]
+        if len(set(vins)) != len(vins):
+            raise ValueError("The same VIN is entered twice")
         return self
 
 
