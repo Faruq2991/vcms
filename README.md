@@ -45,7 +45,10 @@ npm run dev
 ## Updating to a new version
 
 ```bash
-docker compose exec db pg_dump -U vcms vcms > backup.sql   # optional safety copy
+# Back up first. Keep it in your home folder, never in this project: it holds customer data and the project is public.
+docker compose exec -T db pg_dump -U vcms vcms > ~/dodogwu-backup-$(date +%F).sql
+docker compose cp backend:/app/uploads ~/dodogwu-uploads-$(date +%F)
+
 git pull
 docker compose up -d --build
 ```
