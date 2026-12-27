@@ -8,7 +8,7 @@ from typing import List, Optional
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, Request, status
 from fastapi.exceptions import RequestValidationError
 from pydantic import ValidationError
-from sqlalchemy import case
+from sqlalchemy import case, func
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, joinedload, selectinload
 
@@ -23,7 +23,8 @@ from app.models.user import User, UserRole
 from app.models.webhook import WebhookEvent
 from app.reference.ports import PORT_NAMES
 from app.schemas.shipment import (
-    FUTURE_ARRIVAL, PAAR_FIRST, AssignIn, ContainerOut, PaarIn, ShipmentCreate, ShipmentIn, ShipmentListOut, ShipmentOut, ShipmentUpdate, StageIn, VehicleOut,
+    FUTURE_ARRIVAL, ONE_JOB, PAAR_FIRST, AssignIn, ContainerOut, PaarIn, ShipmentBatch, ShipmentCreate, ShipmentIn, ShipmentListOut, ShipmentOut,
+    ShipmentUpdate, StageIn, VehicleOut, mixes_jobs,
 )
 from app.services.audit_service import log_action
 from app.services.issues import refresh_handlers
@@ -105,6 +106,7 @@ def list_shipments(
     issues: bool = Query(False, description="Only shipments with an open issue"),
     assigned_to: Optional[int] = Query(None, description="A team member's id, or 0 for shipments assigned to nobody"),
     search: Optional[str] = Query(None, max_length=100, description="VIN, make, model, client, BL or container number"),
+    client: Optional[str] = Query(None, max_length=255, description="Only this client's shipments: the whole name, in any case"),
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
     db: Session = Depends(get_db),
@@ -121,6 +123,8 @@ def list_shipments(
         q = q.filter(Shipment.assigned_to_id == (assigned_to or None))
     if stuck:
         q = q.filter(Shipment.stuck_filter())
+    if client and client.strip():
+        q = q.filter(func.lower(Shipment.client_name) == func.lower(client.strip()))
     if search and search.strip():
         term = f"%{_escape_like(search.strip())}%"
         like = lambda column: column.ilike(term, escape="\\")
@@ -134,40 +138,57 @@ def list_shipments(
     return q.order_by(*order).offset(skip).limit(limit).all()
 
 
-@router.post("", response_model=ShipmentOut, status_code=status.HTTP_201_CREATED)
-def create_shipment(
-    payload: ShipmentCreate, request: Request, background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db), user: User = Depends(current_member),
-):
-    org_id = user.organisation_id
-    _check_port(payload.port)
-    _check_vins(db, org_id, payload)
-    if user.role == UserRole.STAFF:
-        assignee = user.id  # otherwise they couldn't see what they just added
-    else:
-        assignee = _check_assignee(db, org_id, payload.assigned_to_id).id if payload.assigned_to_id else None
-    now = datetime.now(timezone.utc)
-    shipment = Shipment(organisation_id=org_id, assigned_to_id=assignee, stage=payload.stage, stage_changed_at=now,
-                        paar_status=payload.paar_status, paar_changed_at=now if payload.paar_status else None)
-    moves = [payload.stage.value]
-    if payload.paar_status not in (None, PaarStatus.NOT_APPLIED):
-        moves.insert(0, f"paar_{payload.paar_status.value}")
-    shipment.history = [StageChange(organisation_id=org_id, to_stage=m, changed_by_id=user.id, changed_at=now) for m in moves]
-    _apply(shipment, payload)
-    db.add(shipment)
+def _create(db: Session, payloads: List[ShipmentCreate], user: User, request: Request, background_tasks: BackgroundTasks) -> List[Shipment]:
+    """One transaction: every shipment is saved, or none is."""
+    org_id, now, added = user.organisation_id, datetime.now(timezone.utc), []
+    for payload in payloads:
+        _check_port(payload.port)
+        _check_vins(db, org_id, payload)
+        if user.role == UserRole.STAFF:
+            assignee = user.id  # otherwise they couldn't see what they just added
+        else:
+            assignee = _check_assignee(db, org_id, payload.assigned_to_id).id if payload.assigned_to_id else None
+        shipment = Shipment(organisation_id=org_id, assigned_to_id=assignee, stage=payload.stage, stage_changed_at=now,
+                            paar_status=payload.paar_status, paar_changed_at=now if payload.paar_status else None)
+        moves = [payload.stage.value]
+        if payload.paar_status not in (None, PaarStatus.NOT_APPLIED):
+            moves.insert(0, f"paar_{payload.paar_status.value}")
+        shipment.history = [StageChange(organisation_id=org_id, to_stage=m, changed_by_id=user.id, changed_at=now) for m in moves]
+        _apply(shipment, payload)
+        added.append(shipment)
+    db.add_all(added)
     try:
         db.flush()
     except IntegrityError:  # the same VIN saved twice at once
         db.rollback()
         raise HTTPException(status_code=status.HTTP_409_CONFLICT, detail="A VIN is already on another shipment")
-    db.add(Financials(organisation_id=org_id, shipment_id=shipment.id))
-    log_action(db, "shipment.created", "shipment", entity_id=shipment.id, shipment_id=shipment.id,
-               user=user, ip_address=get_client_ip(request), changes={"title": shipment.title})
+    for shipment in added:
+        db.add(Financials(organisation_id=org_id, shipment_id=shipment.id))
+        log_action(db, "shipment.created", "shipment", entity_id=shipment.id, shipment_id=shipment.id,
+                   user=user, ip_address=get_client_ip(request), changes={"title": shipment.title})
     db.commit()
-    db.refresh(shipment)
-    background_tasks.add_task(dispatch_event, org_id, WebhookEvent.SHIPMENT_CREATED,
-                              {**shipment_ref(shipment), "client_name": shipment.client_name})
-    return shipment
+    for shipment in added:
+        db.refresh(shipment)
+        background_tasks.add_task(dispatch_event, org_id, WebhookEvent.SHIPMENT_CREATED,
+                                  {**shipment_ref(shipment), "client_name": shipment.client_name})
+    return added
+
+
+@router.post("", response_model=ShipmentOut, status_code=status.HTTP_201_CREATED)
+def create_shipment(
+    payload: ShipmentCreate, request: Request, background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db), user: User = Depends(current_member),
+):
+    return _create(db, [payload], user, request, background_tasks)[0]
+
+
+@router.post("/batch", response_model=List[ShipmentOut], status_code=status.HTTP_201_CREATED)
+def create_shipments(
+    payload: ShipmentBatch, request: Request, background_tasks: BackgroundTasks,
+    db: Session = Depends(get_db), user: User = Depends(current_member),
+):
+    """Several jobs from one form. All are saved, or none."""
+    return _create(db, payload.shipments, user, request, background_tasks)
 
 
 @router.get("/{shipment_id}", response_model=ShipmentOut)
@@ -195,6 +216,11 @@ def update_shipment(
         if (shipment.stage != ShipmentStage.IN_TRANSIT and data.arrival_date != shipment.arrival_date
                 and data.arrival_date and data.arrival_date > today()):
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=FUTURE_ARRIVAL)
+        # Jobs saved before this rule may still hold a mix. They can be edited, but not made more mixed.
+        loose = {v.vin for v in shipment.loose_vehicles}
+        if mixes_jobs(len(data.vehicles), len(data.containers)) and not (
+                mixes_jobs(len(loose), len(shipment.containers)) and {v.vin for v in data.vehicles} <= loose):
+            raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY, detail=ONE_JOB)
         if data.containers and not shipment.containers and needs_paar(shipment.stage):
             raise HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
                                 detail=f"{PAAR_FIRST}, and this container has none yet. Move the shipment back to Arrived, then add the container.")

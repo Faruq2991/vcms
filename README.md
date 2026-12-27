@@ -81,11 +81,13 @@ POST /api/auth/change-password
 ```
 
 ### Shipments
-A shipment is one job for one client. It holds vehicles that came on their own, containers
-(with vehicles and/or other cargo), or both.
+One bill of lading is one job. A shipment holds either one vehicle that came on its own (RoRo), or
+one or more containers (with vehicles and/or other cargo). The Add shipment page can add several at
+once for the same client; they are saved together, or not at all.
 ```
-GET    /api/shipments          ?search=&stage=&stuck=&issues=&assigned_to=&skip=&limit=
+GET    /api/shipments          ?search=&stage=&stuck=&issues=&assigned_to=&client=&skip=&limit=
 POST   /api/shipments          { port, terminal, client_name, vehicles: [...], containers: [{ number, size, cargo_description, vehicles: [...] }] }
+POST   /api/shipments/batch    { shipments: [...] }   up to 20 jobs, all saved or none
 GET    /api/shipments/:id
 PATCH  /api/shipments/:id      send only what changes
 POST   /api/shipments/:id/stage  { stage, reason, arrival_date }   reason is required when moving back
