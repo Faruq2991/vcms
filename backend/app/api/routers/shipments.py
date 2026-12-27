@@ -27,6 +27,7 @@ from app.schemas.shipment import (
     ShipmentUpdate, StageIn, VehicleOut, mixes_jobs,
 )
 from app.services.audit_service import log_action
+from app.services.file_service import remove_files
 from app.services.issues import refresh_handlers
 from app.services.webhook_service import dispatch_event, shipment_ref
 
@@ -363,5 +364,7 @@ def delete_shipment(
     log_action(db, "shipment.deleted", "shipment", entity_id=shipment.id, user=user,
                ip_address=get_client_ip(request),
                changes={"title": shipment.title, "contents": shipment.contents})
+    papers = [d.file_path for d in shipment.documents]
     db.delete(shipment)
     db.commit()
+    remove_files(papers)
