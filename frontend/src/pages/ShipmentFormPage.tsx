@@ -280,10 +280,11 @@ function ShipmentForm({ existing, ports }: { existing?: Shipment; ports: Port[] 
               <Typography component="h2" sx={{ fontWeight: 700, overflowWrap: 'anywhere' }}>Job {i + 1}: {nameOf(j)}</Typography>
             </Box>
           )}
-          <JobFields job={j} onChange={(patch) => change(j.key, patch)} onRemove={() => remove(j.key)} existing={existing} ports={ports} choices={!several && choices} />
+          <JobFields job={j} onChange={(patch) => change(j.key, patch)} onRemove={() => remove(j.key)} existing={existing} ports={ports} choices={first && choices} />
         </Box>
       ))}
-      {several && <Box sx={{ mt: 4 }}>{choices}</Box>}
+      {/* Below the job's own details, so they never split them */}
+      {!first && <Box sx={{ mt: several ? 4 : 0 }}>{choices}</Box>}
 
       <Panel title="Client" note={several ? 'The same for every job.' : undefined} badge={<Badge Icon={PersonIcon} tint={TINT.blue} />}>
         <Box sx={two}>
