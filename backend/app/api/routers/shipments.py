@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, joinedload, selectinload
 from app.core.dates import today
 from app.core.security import current_member, get_client_ip, require_manager, writes_need_live_plan
 from app.core.tenancy import get_owned, visible_shipments
-from app.database import get_db
+from app.database import db_session
 from app.models.financials import Financials
 from app.models.issue import Issue
 from app.models.shipment import PAAR_STEPS, STAGES, Container, PaarStatus, Shipment, ShipmentStage, StageChange, Vehicle, needs_paar
@@ -109,7 +109,7 @@ def list_shipments(
     client: Optional[str] = Query(None, max_length=255, description="Only this client's shipments: the whole name, in any case"),
     skip: int = Query(0, ge=0),
     limit: int = Query(50, ge=1, le=200),
-    db: Session = Depends(get_db),
+    db: Session = db_session,
     user: User = Depends(current_member),
 ):
     q = db.query(Shipment).options(
@@ -177,7 +177,7 @@ def _create(db: Session, payloads: List[ShipmentCreate], user: User, request: Re
 @router.post("", response_model=ShipmentOut, status_code=status.HTTP_201_CREATED)
 def create_shipment(
     payload: ShipmentCreate, request: Request, background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db), user: User = Depends(current_member),
+    db: Session = db_session, user: User = Depends(current_member),
 ):
     return _create(db, [payload], user, request, background_tasks)[0]
 
@@ -185,21 +185,21 @@ def create_shipment(
 @router.post("/batch", response_model=List[ShipmentOut], status_code=status.HTTP_201_CREATED)
 def create_shipments(
     payload: ShipmentBatch, request: Request, background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db), user: User = Depends(current_member),
+    db: Session = db_session, user: User = Depends(current_member),
 ):
     """Several jobs from one form. All are saved, or none."""
     return _create(db, payload.shipments, user, request, background_tasks)
 
 
 @router.get("/{shipment_id}", response_model=ShipmentOut)
-def get_shipment(shipment_id: int, db: Session = Depends(get_db), user: User = Depends(current_member)):
+def get_shipment(shipment_id: int, db: Session = db_session, user: User = Depends(current_member)):
     return get_owned(db, Shipment, shipment_id, user, "Shipment")
 
 
 @router.patch("/{shipment_id}", response_model=ShipmentOut)
 def update_shipment(
     shipment_id: int, payload: ShipmentUpdate, request: Request, background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db), user: User = Depends(current_member),
+    db: Session = db_session, user: User = Depends(current_member),
 ):
     shipment = get_owned(db, Shipment, shipment_id, user, "Shipment")
     before = _snapshot(shipment)
@@ -251,7 +251,7 @@ def update_shipment(
 @router.post("/{shipment_id}/stage", response_model=ShipmentOut)
 def move_stage(
     shipment_id: int, payload: StageIn, request: Request, background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db), user: User = Depends(current_member),
+    db: Session = db_session, user: User = Depends(current_member),
 ):
     """Move to any later stage, or back with a reason. Every move is kept in the shipment's history."""
     get_owned(db, Shipment, shipment_id, user, "Shipment")
@@ -299,7 +299,7 @@ def move_stage(
 @router.post("/{shipment_id}/paar", response_model=ShipmentOut)
 def move_paar(
     shipment_id: int, payload: PaarIn, request: Request, background_tasks: BackgroundTasks,
-    db: Session = Depends(get_db), user: User = Depends(current_member),
+    db: Session = db_session, user: User = Depends(current_member),
 ):
     """
     The PAAR of a shipment with containers: applied for, then approved. The ship may still be at sea.
@@ -337,7 +337,7 @@ def move_paar(
 @router.put("/{shipment_id}/assignee", response_model=ShipmentOut)
 def assign_shipment(
     shipment_id: int, payload: AssignIn, request: Request,
-    db: Session = Depends(get_db), user: User = Depends(require_manager),
+    db: Session = db_session, user: User = Depends(require_manager),
 ):
     """Give the job to someone. A staff member who had it stops seeing it immediately."""
     shipment = get_owned(db, Shipment, shipment_id, user, "Shipment")
@@ -357,7 +357,7 @@ def assign_shipment(
 @router.delete("/{shipment_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_shipment(
     shipment_id: int, request: Request,
-    db: Session = Depends(get_db), user: User = Depends(require_manager),
+    db: Session = db_session, user: User = Depends(require_manager),
 ):
     shipment = get_owned(db, Shipment, shipment_id, user, "Shipment")
     log_action(db, "shipment.deleted", "shipment", entity_id=shipment.id, user=user,

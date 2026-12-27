@@ -4,7 +4,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import current_member
 from app.core.tenancy import visible_shipments
-from app.database import get_db
+from app.database import db_session
 from app.models.shipment import Shipment
 from app.models.user import User
 from app.reference.ports import PORTS
@@ -13,7 +13,7 @@ router = APIRouter(prefix="/reference", tags=["reference"])
 
 
 @router.get("/ports")
-def list_ports(db: Session = Depends(get_db), user: User = Depends(current_member)):
+def list_ports(db: Session = db_session, user: User = Depends(current_member)):
     """Every port with its terminals, plus other terminals this organisation has typed in before."""
     used: dict = {}
     for port, terminal in db.query(Shipment.port, Shipment.terminal).filter(

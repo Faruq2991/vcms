@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session, joinedload
 
 from app.config import get_settings
 from app.core.security import get_client_ip, require_platform_admin
-from app.database import get_db
+from app.database import db_session
 from app.models.audit_log import AuditLog
 from app.models.billing import Plan, PlatformSetting, SubscriptionPayment, UpgradeRequest
 from app.models.organisation import Invite, Organisation, as_utc
@@ -79,7 +79,7 @@ def _summaries(db: Session, orgs: List[Organisation]) -> List[dict]:
 
 
 @router.get("/overview")
-def overview(db: Session = Depends(get_db)):
+def overview(db: Session = db_session):
     now = _now()
     orgs = _summaries(db, db.query(Organisation).options(joinedload(Organisation.plan)).all())
     prices = {p.id: float(p.price_ngn) for p in db.query(Plan)}
@@ -124,13 +124,13 @@ def overview(db: Session = Depends(get_db)):
 
 
 @router.get("/organisations")
-def list_organisations(db: Session = Depends(get_db)):
+def list_organisations(db: Session = db_session):
     return _summaries(db, db.query(Organisation).options(joinedload(Organisation.plan))
                       .order_by(Organisation.created_at.desc()).all())
 
 
 @router.get("/organisations/{org_id}")
-def get_organisation(org_id: int, db: Session = Depends(get_db)):
+def get_organisation(org_id: int, db: Session = db_session):
     org = _get_org(db, org_id)
     shipments = db.query(func.count(Shipment.id)).filter(Shipment.organisation_id == org_id)
     history = (db.query(AuditLog).filter(AuditLog.organisation_id == org_id, AuditLog.action.like("platform.%"))
@@ -164,7 +164,7 @@ def _log(db, request, admin, org, action, changes):
 
 @router.patch("/organisations/{org_id}")
 def update_organisation(org_id: int, payload: OrganisationUpdate, request: Request,
-                        db: Session = Depends(get_db), admin: User = Depends(require_platform_admin)):
+                        db: Session = db_session, admin: User = Depends(require_platform_admin)):
     org = _get_org(db, org_id)
     if payload.is_active is not None and payload.is_active != org.is_active:
         org.is_active = payload.is_active
@@ -182,7 +182,7 @@ def update_organisation(org_id: int, payload: OrganisationUpdate, request: Reque
 
 @router.post("/organisations/{org_id}/extend-trial")
 def extend_trial(org_id: int, payload: ExtendTrialIn, request: Request,
-                 db: Session = Depends(get_db), admin: User = Depends(require_platform_admin)):
+                 db: Session = db_session, admin: User = Depends(require_platform_admin)):
     org = _get_org(db, org_id)
     if org.paid_until and as_utc(org.paid_until) > _now():
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST,
@@ -196,7 +196,7 @@ def extend_trial(org_id: int, payload: ExtendTrialIn, request: Request,
 
 @router.post("/organisations/{org_id}/payments", status_code=status.HTTP_201_CREATED)
 def add_payment(org_id: int, payload: PaymentIn, request: Request,
-                db: Session = Depends(get_db), admin: User = Depends(require_platform_admin)):
+                db: Session = db_session, admin: User = Depends(require_platform_admin)):
     org = _get_org(db, org_id)
     plan = _get_plan(db, payload.plan_id)
     p = record_payment(db, org, plan, payload.months, payload.amount_ngn, payload.method, payload.reference, admin.id)
@@ -208,7 +208,7 @@ def add_payment(org_id: int, payload: PaymentIn, request: Request,
 
 @router.post("/organisations/{org_id}/payments/{payment_id}/void")
 def void(org_id: int, payment_id: int, request: Request,
-         db: Session = Depends(get_db), admin: User = Depends(require_platform_admin)):
+         db: Session = db_session, admin: User = Depends(require_platform_admin)):
     org = _get_org(db, org_id)
     latest = valid_payments(db, org_id).first()
     if latest is None or latest.id != payment_id:
@@ -221,7 +221,7 @@ def void(org_id: int, payment_id: int, request: Request,
 
 @router.post("/requests/{request_id}/dismiss", status_code=status.HTTP_204_NO_CONTENT)
 def dismiss_request(request_id: int, request: Request,
-                    db: Session = Depends(get_db), admin: User = Depends(require_platform_admin)):
+                    db: Session = db_session, admin: User = Depends(require_platform_admin)):
     req = db.query(UpgradeRequest).filter(UpgradeRequest.id == request_id, UpgradeRequest.status == "open").first()
     if not req:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Request not found")
@@ -231,7 +231,7 @@ def dismiss_request(request_id: int, request: Request,
 
 
 @router.get("/plans", response_model=List[PlanAdminOut])
-def list_plans(db: Session = Depends(get_db)):
+def list_plans(db: Session = db_session):
     used = dict(db.query(Organisation.plan_id, func.count(Organisation.id)).group_by(Organisation.plan_id))
     return [PlanAdminOut(id=p.id, name=p.name, description=p.description, price_ngn=float(p.price_ngn),
                          seat_limit=p.seat_limit, features=p.features, is_published=p.is_published,
@@ -256,24 +256,24 @@ def _save_plan(db: Session, plan: Plan, payload: PlanIn, request: Request, admin
 
 @router.post("/plans", status_code=status.HTTP_201_CREATED)
 def create_plan(payload: PlanIn, request: Request,
-                db: Session = Depends(get_db), admin: User = Depends(require_platform_admin)):
+                db: Session = db_session, admin: User = Depends(require_platform_admin)):
     return _save_plan(db, Plan(), payload, request, admin, "plan_created")
 
 
 @router.put("/plans/{plan_id}")
 def update_plan(plan_id: int, payload: PlanIn, request: Request,
-                db: Session = Depends(get_db), admin: User = Depends(require_platform_admin)):
+                db: Session = db_session, admin: User = Depends(require_platform_admin)):
     return _save_plan(db, _get_plan(db, plan_id), payload, request, admin, "plan_updated")
 
 
 @router.get("/settings", response_model=PlatformSettings)
-def get_platform_settings(db: Session = Depends(get_db)):
+def get_platform_settings(db: Session = db_session):
     return read_settings(db)
 
 
 @router.put("/settings", response_model=PlatformSettings)
 def save_platform_settings(payload: PlatformSettings, request: Request,
-                           db: Session = Depends(get_db), admin: User = Depends(require_platform_admin)):
+                           db: Session = db_session, admin: User = Depends(require_platform_admin)):
     for key, value in payload.model_dump().items():
         db.merge(PlatformSetting(key=key, value=value.strip()))
     log_action(db, "platform.settings_updated", "settings", user=admin, ip_address=get_client_ip(request),
@@ -284,7 +284,7 @@ def save_platform_settings(payload: PlatformSettings, request: Request,
 
 @router.post("/organisations/{org_id}/reset-owner-two-factor")
 def reset_owner_two_factor(org_id: int, request: Request, background: BackgroundTasks,
-                           db: Session = Depends(get_db), admin: User = Depends(require_platform_admin)):
+                           db: Session = db_session, admin: User = Depends(require_platform_admin)):
     """
     For an owner who lost their phone and recovery codes. It gives the platform
     manager no access: the owner still needs their password, and is told by email.

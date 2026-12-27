@@ -7,7 +7,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request, status
 from sqlalchemy.orm import Session
 
 from app.core.security import get_client_ip, require_owner
-from app.database import get_db
+from app.database import db_session
 from app.models.billing import Plan, UpgradeRequest
 from app.models.user import User
 from app.schemas.billing import PaymentOut, PlanOut, UpgradeRequestIn, UpgradeRequestOut
@@ -20,7 +20,7 @@ router = APIRouter(prefix="/billing", tags=["billing"])
 
 
 @router.get("")
-def get_billing(db: Session = Depends(get_db), user: User = Depends(require_owner)):
+def get_billing(db: Session = db_session, user: User = Depends(require_owner)):
     org = user.organisation
     open_request = db.query(UpgradeRequest).filter(
         UpgradeRequest.organisation_id == org.id, UpgradeRequest.status == "open"
@@ -39,7 +39,7 @@ def get_billing(db: Session = Depends(get_db), user: User = Depends(require_owne
 
 @router.post("/requests", response_model=UpgradeRequestOut, status_code=status.HTTP_201_CREATED)
 def request_upgrade(payload: UpgradeRequestIn, request: Request,
-                    db: Session = Depends(get_db), user: User = Depends(require_owner)):
+                    db: Session = db_session, user: User = Depends(require_owner)):
     plan = db.query(Plan).filter(Plan.id == payload.plan_id, Plan.is_published.is_(True)).first()
     if not plan:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Plan not found")
@@ -58,7 +58,7 @@ def request_upgrade(payload: UpgradeRequestIn, request: Request,
 
 
 @router.delete("/requests/{request_id}", status_code=status.HTTP_204_NO_CONTENT)
-def cancel_request(request_id: int, db: Session = Depends(get_db), user: User = Depends(require_owner)):
+def cancel_request(request_id: int, db: Session = db_session, user: User = Depends(require_owner)):
     req = db.query(UpgradeRequest).filter(
         UpgradeRequest.id == request_id, UpgradeRequest.organisation_id == user.organisation_id,
         UpgradeRequest.status == "open",

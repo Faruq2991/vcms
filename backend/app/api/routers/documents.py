@@ -10,7 +10,7 @@ from sqlalchemy.orm import Session
 
 from app.core.security import current_member, get_client_ip, require_manager, writes_need_live_plan
 from app.core.tenancy import get_owned
-from app.database import get_db
+from app.database import db_session
 from app.models.document import Document, DocumentType
 from app.models.user import User
 from app.models.shipment import Shipment
@@ -35,7 +35,7 @@ def _get_doc(db: Session, shipment_id: int, doc_id: int, user: User) -> Document
 
 
 @router.get("", response_model=List[DocumentOut])
-def list_documents(shipment_id: int, db: Session = Depends(get_db), user: User = Depends(current_member)):
+def list_documents(shipment_id: int, db: Session = db_session, user: User = Depends(current_member)):
     get_owned(db, Shipment, shipment_id, user, "Shipment")
     return db.query(Document).filter(
         Document.shipment_id == shipment_id, Document.organisation_id == user.organisation_id
@@ -46,7 +46,7 @@ def list_documents(shipment_id: int, db: Session = Depends(get_db), user: User =
 async def upload_document(
     shipment_id: int, request: Request, background_tasks: BackgroundTasks, file: UploadFile,
     doc_type: DocumentType = Form(...), notes: str = Form("", max_length=2000), issue_id: Optional[int] = Form(None),
-    db: Session = Depends(get_db), user: User = Depends(current_member),
+    db: Session = db_session, user: User = Depends(current_member),
 ):
     shipment = get_owned(db, Shipment, shipment_id, user, "Shipment")
     if issue_id is not None and not any(i.id == issue_id for i in shipment.issues):
@@ -72,7 +72,7 @@ async def upload_document(
 
 
 @router.get("/{doc_id}/download")
-def download_document(shipment_id: int, doc_id: int, db: Session = Depends(get_db), user: User = Depends(current_member)):
+def download_document(shipment_id: int, doc_id: int, db: Session = db_session, user: User = Depends(current_member)):
     doc = _get_doc(db, shipment_id, doc_id, user)
     path = get_file_path(doc.file_path)
     if not path.exists():
@@ -84,7 +84,7 @@ def download_document(shipment_id: int, doc_id: int, db: Session = Depends(get_d
 @router.delete("/{doc_id}", status_code=status.HTTP_204_NO_CONTENT)
 def delete_document(
     shipment_id: int, doc_id: int, request: Request,
-    db: Session = Depends(get_db), user: User = Depends(require_manager),
+    db: Session = db_session, user: User = Depends(require_manager),
 ):
     doc = _get_doc(db, shipment_id, doc_id, user)
     log_action(db, "document.deleted", "document", shipment_id=shipment_id, user=user,
