@@ -1,5 +1,5 @@
 # Web framework
-fastapi==0.115.5
+fastapi==0.168.5
 uvicorn[standard]==0.32.1
 
 # Database
@@ -12,11 +12,11 @@ pydantic[email]==2.10.3
 pydantic-settings==2.6.1
 
 # Auth & Security
-python-jose[cryptography]==3.3.0
+python-jose[cryptography]==3.5.0
 passlib[bcrypt]==1.7.4
 bcrypt==4.0.1
 pyotp==2.9.0
-python-multipart==0.0.20
+python-multipart==0.0.37
 
 # Rate limiting
 slowapi==0.1.9
@@ -31,4 +31,4 @@ boto3==1.35.86
 python-dateutil==2.9.0.post0
 
 # Testing
-pytest==8.3.4
+pytest==9.2.0
