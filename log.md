@@ -1,0 +1,292 @@
+# D Odogwu change log
+
+This is the file to come back to when something goes wrong. It records every change that is in effect, why we made it, and what it does to the system. The newest change is at the top.
+
+**Rules for this file**
+- A change is logged only when it takes effect, which means it is merged into `main` on GitHub. Ideas, plans and unfinished work don't go here.
+- The entry is part of the same merge as the change, so the two can't drift apart.
+- Entries are not rewritten later. If a change is undone or replaced, that gets a new entry.
+- This file is public. No passwords, keys, customer details or server addresses.
+
+**Contents:** [When something goes wrong](#when-something-goes-wrong) · [Rules that must not change](#rules-that-must-not-change) · [Changes](#changes) · [Entry template](#entry-template)
+
+---
+
+## When something goes wrong
+
+1. Note the time, the page, and the exact message on the screen.
+2. Read the server's messages: `docker compose logs --tail=100 backend`
+3. See which version is running: `git log --oneline -1`
+4. Find the area in the table below and read those entries, newest first. Each one ends with what to check.
+
+| What you see | Read |
+|---|---|
+| A page is blank or crashes when you move around | The newest entry, then 6 |
+| Can't move a job to Duty paid | 17, 16 |
+| Can't set an arrival date | 18, 16 |
+| A vehicle has no port or stage of its own, or can't be added to a container's job | 19 |
+| A staff member can't see a job | 9 |
+| Everything is view-only | 3, 2 |
+| A job is marked stuck or late | 8, 16 |
+| Demurrage or missing papers look wrong | 10 |
+| Costs, payments or balances look wrong | 4 |
+| Asked for a code, not asked for a code, or locked out | 14, 7 |
+| Emails don't arrive | 7, 13 |
+| Colours or layout look wrong | 15, 12, 11 |
+| The backend won't start after an update | The newest entry that says "Database: changed" |
+| Another system connected to ours stopped working | 19, 16, 8, 5 (each changed the API or webhook events) |
+
+### Back up before a change to the database
+Save it in your home folder, never inside the project folder. The project is public, and a backup holds customer data.
+```bash
+docker compose exec -T db pg_dump -U vcms vcms > ~/dodogwu-backup-$(date +%F).sql
+docker compose cp backend:/app/uploads ~/dodogwu-uploads-$(date +%F)
+```
+Change `vcms` if your `.env` uses another database name or user. The first line saves the records and the second saves the uploaded papers.
+
+### Undoing a change
+Every entry has an ID.
+- **Database: no change.** `git revert -m 1 ID`, then `docker compose up -d --build`. This is simple for the newest change. An older one may clash with what was built on top of it.
+- **Database: changed.** Don't undo the code by itself, because the old code can't start on the new database. It needs the backup taken before that update, and anything entered since then would be lost. A new fix is usually better than going back.
+
+Never run `docker compose down -v`. The `-v` deletes the database and every upload.
+
+---
+
+## Rules that must not change
+
+Decided by Faruq. A change that breaks one of these is a fault, even if everything else works.
+
+1. PAAR is for containers only, never for vehicles that came on their own (RoRo).
+2. PAAR goes applied, then approved. It can happen while the ship is still at sea.
+3. PAAR must be approved before duty is paid.
+4. The stages are: in transit, arrived, duty paid, examination, released, picked up.
+5. One bill of lading is one job. A RoRo vehicle is always its own job.
+6. A job is stuck after more than 24 hours in one stage.
+7. When a trial or plan ends, the account becomes view-only. Nothing is deleted.
+8. Staff see only the jobs assigned to them.
+9. Every customer sees only their own records. The platform manager never sees customer records.
+10. The platform manager always needs a code to sign in.
+11. No backdoors, and nothing that puts users at risk.
+
+---
+
+## Changes
+
+### 20. This change log
+27 December 2026 · Pull request #20 · Database: no change
+
+- **What changed:** Added this file, and a line in the README that points to it.
+- **Why:** To have one place to go back to when there is an issue.
+- **Effect:** None on the app. From here on, every change arrives with its entry.
+
+### 19. RoRo vehicles and containers are separate jobs
+27 December 2026 · Pull request #19 · ID `4b3b910` · Database: no change
+
+- **What changed:**
+  - On Add shipment, a vehicle and a container added together become separate jobs for the same client. Each has its own port, terminal, bill of lading, arrival date, stage and assignee.
+  - One button saves them all. If one has a mistake, none is saved.
+  - Containers added together stay in one job.
+  - A job page lists the client's other jobs, and the shipments list can be filtered to one client.
+- **Why:** A vehicle added with a container was saved inside the container's job, so it couldn't have its own port or move through the stages.
+- **Effect:** The server refuses a job that mixes a RoRo vehicle with a container or with another RoRo vehicle. Older mixed jobs still open and can be edited, but are not split by themselves.
+- **For connected systems:** New `POST /api/shipments/batch`, and `?client=` on the list. A mixed job sent to `POST /api/shipments` is now refused.
+- **If something goes wrong:**
+  - "A vehicle that came on its own is a separate job" is the new rule working.
+  - To split an older mixed job, open Edit details, remove the vehicle and save, then add the vehicle as a new shipment.
+  - Client linking uses the whole name. "Ade" and "Ade Ltd" count as two clients; capital letters don't matter.
+- **Code:** `backend/app/api/routers/shipments.py`, `backend/app/schemas/shipment.py`, `frontend/src/pages/ShipmentFormPage.tsx`, `ShipmentsPage.tsx`, `ShipmentDetailPage.tsx`
+
+### 18. The form explains a future arrival date
+27 December 2026 · Pull request #18 · ID `67604ac` · Database: no change
+
+- **What changed:** A job marked Arrived or later no longer greys out future days without a reason. The form says why the date clashes, and on a new job one button switches it to In transit and keeps the date.
+- **Why:** Dates after today couldn't be picked and nothing said why, so it looked like a bug.
+- **Effect:** Screen only. The rule is the same: cargo that has arrived can't have an arrival date in the future.
+- **If something goes wrong:** If the ship is still coming, the stage must be In transit. For a saved job, open it, choose Other stage, then In transit.
+- **Code:** `frontend/src/pages/ShipmentFormPage.tsx`
+
+### 17b. Files kept out of GitHub
+26 December 2026 · Made by Faruq · ID `f179ec2` · Database: no change
+
+- **What changed:** `.gitignore` now also lists itself, `IMPLEMENTATION_REPORT.md` and `customs-clearing-platform-design.md`.
+- **Effect:** None on the app. New copies of those files are not sent to GitHub. Files that were already there stay there.
+- **Code:** `.gitignore`
+
+### 17. PAAR must be approved before duty is paid
+26 December 2026 · Pull request #17 · ID `7c6962f` · Database: no change
+
+- **What changed:** A container can't move to Duty paid or any later stage until its PAAR is approved. An approved PAAR can't be taken back once duty is paid.
+- **Why:** That is how clearing works. Change 16 had allowed duty before the PAAR, which was wrong.
+- **Effect:** Enforced by the server, so no screen or connected system can get round it. Vehicles are not affected.
+- **If something goes wrong:** "The PAAR must be approved before duty can be paid" is the rule working. Mark the PAAR as applied, then approved, then move the job.
+- **Code:** `backend/app/api/routers/shipments.py`, `backend/app/models/shipment.py`, `frontend/src/components/PaarTrack.tsx`, `StageProgress.tsx`
+
+### 16. In transit stage, with PAAR beside it
+26 December 2026 · Pull request #16 · ID `6837588` · **Database: changed** (0010)
+
+- **What changed:** Added In transit as the first stage, with an expected arrival date. PAAR became its own track beside the stages, for containers only.
+- **Why:** Jobs start before the ship lands, and PAAR can be processed while it is at sea.
+- **Effect:** Late ships, and PAARs waiting more than 24 hours, are flagged. Marking a job as arrived asks for the real day. Existing jobs were converted by the update.
+- **For connected systems:** PAAR is no longer a stage. It has its own field and `POST /api/shipments/:id/paar`.
+- **If something goes wrong:** A job in the wrong stage can be moved with Other stage. Moving back asks for a reason, which stays in the history.
+- **Code:** `backend/alembic/versions/0010_in_transit.py`, `backend/app/models/shipment.py`, `frontend/src/shipments.ts`, `frontend/src/components/PaarTrack.tsx`
+
+### 15. Customer pages match the platform look
+26 December 2026 · Pull request #15 · ID `1745838` · Database: no change
+
+- **What changed:** All customer pages were redesigned to match the platform side, on a port blue band.
+- **Why:** The platform side looked better than the side customers use.
+- **Effect:** Appearance only. Solo agents with one seat no longer see anything about assigning jobs.
+- **If something goes wrong:** If old colours show after an update, refresh with Ctrl+Shift+R.
+- **Code:** `frontend/src/theme.ts`, `frontend/src/components/platform/look.tsx`, `frontend/src/components/cargo.tsx`
+
+### 14. Trust a device for 30 days
+26 December 2026 · Pull request #14 · ID `8d0c909` · **Database: changed** (0009)
+
+- **What changed:** Customers can tick "Don't ask for a code on this device for 30 days" when they sign in.
+- **Why:** Typing a code at every sign-in was too much for everyday use.
+- **Effect:** The password is still needed every time, and the platform manager always needs a code. Trust ends on every device when the password or two-factor login changes.
+- **If something goes wrong:** If someone is asked again early, they probably changed their password, cleared the browser's data or used another browser. Lost devices can be removed under Account and security.
+- **Code:** `backend/app/services/trusted_devices.py`, `backend/app/api/routers/auth.py`, `frontend/src/pages/LoginPage.tsx`, `AccountPage.tsx`
+
+### 13. The name D Odogwu, an icon and a collapsible menu
+25 December 2026 · Pull request #13 · ID `df277ea` · Database: no change
+
+- **What changed:** The product is called D Odogwu on every page, in emails and in authenticator apps. Added a browser icon, and a side menu that collapses on computers and phones.
+- **Why:** The product needed its own name and identity.
+- **Effect:** Sign-in pages and emails say it is not part of the Nigeria Customs Service. The project folder and database are still called `vcms`, which is expected.
+- **If something goes wrong:** If emails still show the old name, change `EMAIL_FROM` in `.env`. An old browser icon goes away when the browser's saved files are cleared.
+- **Code:** `frontend/src/components/Brand.tsx`, `Layout.tsx`, `frontend/public/`, `backend/app/services/email_service.py`
+
+### 12. Platform look on the remaining platform pages
+25 December 2026 · Pull request #12 · ID `c0da2f2` · Database: no change
+
+- **What changed:** Organisations, single account, Plans, Email and How it works were redesigned to match the overview.
+- **Effect:** Appearance only, for the platform manager.
+- **Code:** `frontend/src/pages/platform/`, `frontend/src/components/platform/look.tsx`
+
+### 11. The platform account gets its own look
+25 December 2026 · Pull request #11 · ID `423985d` · Database: no change
+
+- **What changed:** New colours, headings and menu for the platform manager. The overview shows each customer as a container coloured by status.
+- **Why:** The pages were too plain, and the platform side needed to stand apart from the customer side.
+- **Effect:** Appearance only, for the platform manager.
+- **Code:** `frontend/src/theme.ts`, `frontend/src/components/platform/Yard.tsx`, `frontend/src/pages/platform/OverviewPage.tsx`
+
+### 10. Issues, demurrage, missing papers and a new dashboard
+25 December 2026 · Pull request #10 · ID `0e82bd8` · **Database: changed** (0008)
+
+- **What changed:** Jobs can have issues with notes, files and who is handling them. Each container counts down its free days, with a warning 3 days before they end. Each stage lists the papers usually needed. The dashboard puts the most urgent jobs first.
+- **Why:** To show what needs attention before it costs money.
+- **Effect:** A job with an open issue can't be marked picked up. Jobs on the old "Customs hold" status were given an open issue.
+- **If something goes wrong:** No demurrage warning means the free days and first free day were not entered for that container. The list of papers is our assumption and still needs checking with an agent.
+- **Code:** `backend/app/services/issues.py`, `backend/app/models/issue.py`, `backend/app/core/dates.py`, `frontend/src/documents.ts`, `frontend/src/pages/DashboardPage.tsx`
+
+### 9. Staff see only the jobs assigned to them
+25 December 2026 · Pull request #9 · ID `a69c4b0` · **Database: changed** (0007)
+
+- **What changed:** Owners and managers assign jobs. Staff see only theirs, on every page.
+- **Why:** Staff should see only what they work on.
+- **Effect:** A job that a staff member adds is assigned to them. Disabling someone returns their unfinished jobs to be handed out.
+- **If something goes wrong:** If a staff member can't see a job, check who it is assigned to. On the shipments list, "Nobody yet" shows the jobs without anyone.
+- **Code:** `backend/app/core/tenancy.py`, `frontend/src/components/AssigneeField.tsx`
+
+### 8. Clearing stages and stuck jobs
+25 December 2026 · Pull request #8 · ID `f3da517` · **Database: changed** (0006)
+
+- **What changed:** Jobs move through named clearing stages, with a full history and the time spent in each. Jobs that stay over 24 hours in one stage are flagged as stuck.
+- **Why:** To see where each job is and what is not moving.
+- **Effect:** Moving back needs a reason. PAAR was a stage here; change 16 replaced that.
+- **For connected systems:** `status` became `stage`, changed with `POST /api/shipments/:id/stage`. Events became `shipment.stage_changed` and `shipment.picked_up`.
+- **If something goes wrong:** The 24 hours come from `STUCK_AFTER_HOURS` in `.env`.
+- **Code:** `backend/app/models/shipment.py`, `frontend/src/components/StageProgress.tsx`, `StageLabel.tsx`
+
+### 7. Password reset, email confirmation and two-factor login
+25 December 2026 · Pull request #7 · ID `705fb43` · **Database: changed** (0005)
+
+- **What changed:** Added email confirmation, password reset by email, and login codes from an authenticator app, with recovery codes.
+- **Why:** The system holds customers' business records, so a password alone is not enough.
+- **Effect:** Owners and the platform manager must use a code. For managers and staff it is optional. Changing the password signs out other devices.
+- **If something goes wrong:**
+  - No emails: the `SMTP_*` lines in `.env` are empty or wrong. As the platform manager, use Email, then Send a test email.
+  - Code refused: check that the phone sets its time automatically. Five wrong codes lock it for 15 minutes.
+  - Lost phone: the owner resets staff on the Team page, and the platform manager resets owners. The README has the server command for the platform manager.
+  - Everyone signed out and codes stopped matching: `SECRET_KEY` in `.env` was changed. Put the old one back.
+- **Code:** `backend/app/api/routers/auth.py`, `backend/app/services/two_factor.py`, `email_service.py`, `email_tokens.py`, `backend/app/manage.py`
+
+### 6. Fixed a crash when moving between pages
+25 December 2026 · Pull request #6 · ID `5e4c33b` · Database: no change
+
+- **What changed:** Fixed how the app scrolls to the top on a new page.
+- **Why:** Change 5 introduced it. In newer browsers, moving between pages broke the app.
+- **Effect:** Pages open normally again.
+- **Code:** `frontend/src/components/Layout.tsx`
+
+### 5. Shipments, containers and a list of ports
+25 December 2026 · Pull request #5 · ID `cb3ee0a` · **Database: changed** (0004)
+
+- **What changed:** Vehicle records became shipments, which can hold containers with vehicles or other cargo. Added Nigerian ports with their terminals and bonded terminals. Mistakes in VINs and container numbers are caught.
+- **Why:** Agents clear containers as well as vehicles, and typing port names by hand led to mistakes.
+- **Effect:** Existing records were converted and kept their papers and balances. A terminal that is not on the list can be typed, and is remembered.
+- **For connected systems:** `/api/vehicles` became `/api/shipments`, and events became `shipment.*`.
+- **If something goes wrong:** A VIN has 17 characters and never I, O or Q. A VIN can be on only one job in an account. To add or correct a port, edit `backend/app/reference/ports.py`.
+- **Code:** `backend/app/models/shipment.py`, `backend/app/reference/ports.py`, `frontend/src/pages/ShipmentFormPage.tsx`
+
+### 4. Costs form, and payments that can be voided
+25 December 2026 · Pull request #4 · ID `2f18b28` · **Database: changed** (0003)
+
+- **What changed:** Added a form for duty, clearing fee, port charges, transport and other costs. A client payment entered by mistake can be voided.
+- **Why:** Costs had no form, and a wrong payment couldn't be corrected.
+- **Effect:** Voided payments stay in the list for the record but don't count towards the balance.
+- **If something goes wrong:** If a balance looks wrong, look for a voided or repeated payment on the job's Costs and payments tab.
+- **Code:** `backend/app/api/routers/financials.py`, `frontend/src/components/FinancialsTab.tsx`
+
+### 3. View-only when a trial or plan ends
+25 December 2026 · Pull request #3 · ID `648d9ff` · Database: no change
+
+- **What changed:** When time runs out, records can be viewed and downloaded but not added or changed.
+- **Why:** Customers shouldn't lose their records, but should renew to keep working.
+- **Effect:** Enforced by the server. Billing still works. Recording a payment or extending the trial opens the account again at once.
+- **If something goes wrong:** The platform manager can check the end date on the organisation's page.
+- **Code:** `backend/app/core/security.py`, `backend/app/models/organisation.py`, `frontend/src/components/TrialBanner.tsx`
+
+### 2. Platform management, plans and billing
+25 December 2026 · Pull request #2 · ID `7094eb1` · **Database: changed** (0001, 0002)
+
+- **What changed:** Added pages for the platform manager to manage organisations, plans and payments, and a billing page for owners. Database updates now run by themselves when the backend starts.
+- **Why:** To run D Odogwu as a business, and to update it without wiping the data.
+- **Effect:** Payments are recorded by hand by the platform manager. There is no online payment. Starter plans are hidden from customers until published.
+- **If something goes wrong:** If the backend won't start after an update, `docker compose logs backend` shows the database step that failed.
+- **Code:** `backend/app/bootstrap.py`, `backend/app/services/subscriptions.py`, `backend/alembic/versions/`, `frontend/src/pages/platform/`
+
+### 1. Organisations, sign-up, invites and roles
+25 December 2026 · Pull request #1 · ID `3464883` · **Database: new structure**
+
+- **What changed:** People sign up as an individual (1 seat) or a company (5 seats). Team members join by invite as manager or staff. Every record belongs to one organisation. Faults in the first build were fixed.
+- **Why:** So that many agents can use one system without seeing each other's records.
+- **Effect:** Databases from the first build could not be carried over.
+- **If something goes wrong:** Seeing another organisation's records would be a serious fault. Take the system offline first, then investigate.
+- **Code:** `backend/app/core/tenancy.py`, `backend/app/api/routers/team.py`, `auth.py`, `backend/app/models/organisation.py`
+
+### 0. First upload
+25 December 2026 · Made by Faruq · ID `c86a793`
+
+- **What changed:** The first version of the project, uploaded to GitHub under the name VCMS.
+
+---
+
+## Entry template
+
+```markdown
+### NUMBER. Short name of the change
+DATE · Pull request #N · Database: no change / **changed** (NUMBER)
+
+- **What changed:**
+- **Why:**
+- **Effect:** what people will notice, and which rules or data are affected
+- **For connected systems:** only if the API or webhook events changed
+- **If something goes wrong:** what to check, and which messages are normal
+- **Code:** the main files
+```
+The merge ID is only known after merging. Until the next entry fills it in, find it with `git log --oneline --grep "pull request #N "`.

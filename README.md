@@ -6,6 +6,8 @@ The code, database and webhook headers keep the project's first name, VCMS.
 
 A cloud-first ERP for Nigerian port clearing agents. Tracks vehicle and container imports from arrival through customs clearance to final delivery.
 
+Every change in effect, why it was made and what to check if something goes wrong: [log.md](log.md).
+
 ## Quick Start (Docker)
 
 ```bash
