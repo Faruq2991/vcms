@@ -73,6 +73,15 @@ Decided by Faruq. A change that breaks one of these is a fault, even if everythi
 
 ## Changes
 
+### 23. Newer versions of five libraries
+27 December 2026 · Pull request #23 · Edited and tested by Faruq · Database: no change
+
+- **What changed:** FastAPI (0.115.5 to 0.168.5), python-jose (3.3.0 to 3.5.0), python-multipart (0.0.20 to 0.0.37), pytest (8.3.4 to 9.2.0) and react-router-dom (6 to 7.18.8).
+- **Why:** The older versions had known security problems that the newer ones fix.
+- **Effect:** Nothing looks or works differently. The next `docker compose up -d --build` takes longer once, because it downloads the new versions.
+- **If something goes wrong:** Faruq added a job, uploaded a paper and downloaded it on these versions before they went in. If a page or upload misbehaves right after this update, compare with the versions above in the two files below.
+- **Code:** `backend/requirements.txt`, `frontend/package.json`, `frontend/package-lock.json`
+
 ### 22. The add cards sit below a job's details
 27 December 2026 · Pull request #22 · Database: no change
 
