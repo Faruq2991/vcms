@@ -5,13 +5,16 @@ Upload checks: declared type allow-list, size limit, the file's real leading
 bytes must match its type, and the stored name is a random UUID (the original
 name is only kept as metadata, so it can never touch the filesystem).
 """
+import logging
 import uuid
 from pathlib import Path
+from typing import Iterable
 
 from fastapi import HTTPException, UploadFile, status
 
 from app.config import get_settings
 
+logger = logging.getLogger("uvicorn.error")
 settings = get_settings()
 
 # mime type -> (allowed extension(s), accepted leading bytes)
@@ -89,3 +92,15 @@ def get_file_path(stored_path: str) -> Path:
     if not p.is_relative_to(base):
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="File not found")
     return p
+
+
+def remove_files(stored_paths: Iterable[str]) -> None:
+    """
+    Delete papers from the disk. Call it after the records are gone from the database, so a failed
+    save never leaves a record without its file. A file that can't be removed is logged, not fatal.
+    """
+    for stored_path in stored_paths:
+        try:
+            get_file_path(stored_path).unlink(missing_ok=True)
+        except (HTTPException, OSError) as exc:
+            logger.error("Could not remove a deleted paper (%s): %s", stored_path, exc)

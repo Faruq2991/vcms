@@ -74,6 +74,15 @@ Decided by Faruq. A change that breaks one of these is a fault, even if everythi
 
 ## Changes
 
+### 25. Deleted papers are really removed
+27 December 2026 · Pull request #25 · Database: no change
+
+- **What changed:** Deleting a paper, or a job with its papers, now also deletes the files from the server's disk.
+- **Why:** Before this, a deleted paper left the list but its file stayed on the disk. That wasted space, and a customer who deletes something expects it to be gone.
+- **Effect:** A deleted paper can't be brought back, except from a backup made before it was deleted. Only managers and owners can delete, as before.
+- **If something goes wrong:** "Could not remove a deleted paper" in the backend's messages names the file that is still on the disk. Papers deleted before this change were not cleaned up.
+- **Code:** `backend/app/services/file_service.py`, `backend/app/api/routers/documents.py`, `shipments.py`
+
 ### 24. A crowd can't freeze the app
 27 December 2026 · Pull request #24 · Database: no change
 

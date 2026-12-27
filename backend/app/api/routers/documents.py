@@ -17,7 +17,7 @@ from app.models.shipment import Shipment
 from app.models.webhook import WebhookEvent
 from app.schemas.document import DocumentOut
 from app.services.audit_service import log_action
-from app.services.file_service import get_file_path, save_upload
+from app.services.file_service import get_file_path, remove_files, save_upload
 from app.services.webhook_service import dispatch_event, shipment_ref
 
 router = APIRouter(prefix="/shipments/{shipment_id}/documents", tags=["documents"], dependencies=[Depends(writes_need_live_plan)])
@@ -89,5 +89,7 @@ def delete_document(
     doc = _get_doc(db, shipment_id, doc_id, user)
     log_action(db, "document.deleted", "document", shipment_id=shipment_id, user=user,
                ip_address=get_client_ip(request), changes={"filename": doc.filename})
+    path = doc.file_path
     db.delete(doc)
     db.commit()
+    remove_files([path])
