@@ -38,6 +38,31 @@ services:
     expose:
       - "8000"
 
+  # One backup a day of the database and the papers, each tested by restoring it. See ops/backup.sh
+  backup:
+    build:
+      context: ./ops
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    environment:
+      PGHOST: db
+      PGUSER: ${POSTGRES_USER:-vcms}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB:-vcms}
+      BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - uploads_data:/uploads:nocopy
+      - ${BACKUP_DIR:-../dodogwu-backups}:/backups   # beside the project, never in it: it is public
+    healthcheck:
+      test: ["CMD", "backup", "healthy"]
+      interval: 10m
+      start_period: 15m
+    networks:
+      - internal
+
   frontend:
     build:
       context: ./frontend

@@ -45,15 +45,27 @@ npm run dev
 ## Updating to a new version
 
 ```bash
-# Back up first. Keep it in your home folder, never in this project: it holds customer data and the project is public.
-docker compose exec -T db pg_dump -U vcms vcms > ~/dodogwu-backup-$(date +%F).sql
-docker compose cp backend:/app/uploads ~/dodogwu-uploads-$(date +%F)
-
 git pull
+docker compose run --rm backup now
 docker compose up -d --build
 ```
 Database changes are applied automatically when the backend starts, and your data is kept.
 Never run `docker compose down -v` to update: `-v` deletes the database and all uploads.
+
+### Backups
+The `backup` service saves the database and the uploaded papers once a day, at 2 am in Nigeria. It tests each backup by restoring it into a spare database, and keeps two weeks of them in `../dodogwu-backups`, beside this project. Set `BACKUP_DIR` in `.env` to use another folder. **Never put them inside this project: it is public, and they hold customer data.**
+
+```bash
+docker compose run --rm backup now     # make one now
+docker compose run --rm backup list    # show them
+docker compose logs --tail=20 backup   # did last night's work?
+
+# Go back to one. It asks you to confirm, and saves the current state first.
+docker compose stop backend
+docker compose run --rm backup restore NAME
+docker compose up -d
+```
+They are on the same computer as the app, so also copy that folder somewhere else. If the computer is lost, they are lost with it.
 
 ### Changing the database (developers)
 ```bash

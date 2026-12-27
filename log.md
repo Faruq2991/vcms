@@ -32,18 +32,25 @@ This is the file to come back to when something goes wrong. It records every cha
 | Costs, payments or balances look wrong | 4 |
 | The app is slow or stops answering when many people use it | 24 |
 | Asked for a code, not asked for a code, or locked out | 14, 7 |
+| Backups fail, or something must be brought back | 26 |
 | Emails don't arrive | 7, 13 |
 | Colours or layout look wrong | 15, 12, 11 |
 | The backend won't start after an update | The newest entry that says "Database: changed" |
 | Another system connected to ours stopped working | 19, 16, 8, 5 (each changed the API or webhook events) |
 
-### Back up before a change to the database
-Save it in your home folder, never inside the project folder. The project is public, and a backup holds customer data.
+### Backups
+A backup is made every day at 2 am in Nigeria, tested, and kept for two weeks in the `dodogwu-backups` folder beside the project.
 ```bash
-docker compose exec -T db pg_dump -U vcms vcms > ~/dodogwu-backup-$(date +%F).sql
-docker compose cp backend:/app/uploads ~/dodogwu-uploads-$(date +%F)
+docker compose run --rm backup now     # make one now, for example before an update
+docker compose run --rm backup list    # show them
 ```
-Change `vcms` if your `.env` uses another database name or user. The first line saves the records and the second saves the uploaded papers.
+To go back to one, which replaces everything entered since:
+```bash
+docker compose stop backend
+docker compose run --rm backup restore NAME
+docker compose up -d
+```
+Backups hold customer data. Never put them inside the project folder, because the project is public.
 
 ### Undoing a change
 Every entry has an ID.
@@ -73,6 +80,19 @@ Decided by Faruq. A change that breaks one of these is a fault, even if everythi
 ---
 
 ## Changes
+
+### 26. A tested backup every day
+27 December 2026 · Pull request #26 · Database: no change
+
+- **What changed:** A new `backup` service saves the database and the uploaded papers once a day. It restores each backup into a spare database to prove it works, then keeps it for 14 days. One command goes back to a chosen backup.
+- **Why:** There was only one copy of everything, and backing up depended on somebody remembering.
+- **Effect:** Nothing changes in the app. The backups are in `dodogwu-backups`, beside the project folder. Papers that haven't changed are shared between backups, so they take little extra space. A paper deleted in the app stays in the backups for up to 14 days.
+- **Not covered yet:** The backups are on the same computer as the app. A copy elsewhere will be set up with the VPS.
+- **If something goes wrong:**
+  - `docker compose logs --tail=20 backup` should show "saved and tested" for today. After "FAILED" it tries again every 10 minutes.
+  - "WARNING: papers are on record but their files are not on the server" means some uploads are missing from the disk. The backup itself is fine.
+  - Restoring saves the current state first, so a wrong restore can be undone.
+- **Code:** `ops/backup.sh`, `ops/Dockerfile`, `docker-compose.yml`, `.env.example`
 
 ### 25. Deleted papers are really removed
 27 December 2026 · Pull request #25 · Database: no change
