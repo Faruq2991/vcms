@@ -67,6 +67,11 @@ docker compose up -d
 ```
 They are on the same computer as the app, so also copy that folder somewhere else. If the computer is lost, they are lost with it.
 
+### A warning when the app is down
+`/api/health` answers `{"status":"ok"}` only when nginx, the app and the database all work, and gives an error otherwise. The warning has to come from outside, because a server that is down can't send one. Once the app is on its own address, add `https://YOUR-DOMAIN/api/health` to an uptime monitor such as UptimeRobot, and it will email you.
+
+Each service keeps at most 50 MB of logs, so they can't fill the disk.
+
 ### Changing the database (developers)
 ```bash
 cd backend
@@ -219,4 +224,6 @@ Changing `SECRET_KEY` signs everyone out and makes authenticator apps stop match
 ```bash
 cd backend && pip install -r requirements.txt && python -m pytest -q
 ```
+GitHub runs these on every pull request and after every merge, on both databases. It also builds the whole system with Docker, starts it, and tests a backup (`.github/workflows/tests.yml`). The results are on the Actions tab.
+
 The suite includes cross-organisation attack tests (one organisation trying to read, change or delete another's records).

@@ -3,16 +3,20 @@ D Odogwu, software for clearing agents. FastAPI entry point.
 """
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Response
 from fastapi.middleware.cors import CORSMiddleware
 from slowapi import _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.orm import Session
 
 from app.api.routers import auth, billing, dashboard, documents, financials, issues, platform, reference, shipments, team, webhooks
 from app.config import get_settings
 from app.core.busy import WaitInLine
 from app.core.limiter import limiter
 from app.bootstrap import init_database
+from app.database import db_session
 
 settings = get_settings()
 
@@ -59,4 +63,19 @@ for r in (auth, team, reference, shipments, documents, financials, issues, webho
 
 @app.get("/health")
 def health_check():
+    return {"status": "ok"}
+
+
+@app.api_route(f"{API_PREFIX}/health", methods=["GET", "HEAD"], include_in_schema=False)
+def ready(response: Response, db: Session = db_session):
+    """
+    For an outside monitor, which sends the warning when this stops answering "ok".
+    It goes through nginx, the app and the database, as a customer does. It says nothing else, as anyone can open it.
+    """
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        db.execute(text("SELECT 1"))
+    except SQLAlchemyError:
+        response.status_code = 503
+        return {"status": "down"}
     return {"status": "ok"}
