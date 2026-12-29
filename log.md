@@ -32,6 +32,7 @@ This is the file to come back to when something goes wrong. It records every cha
 | Costs, payments or balances look wrong | 4 |
 | The app is slow or stops answering when many people use it | 24 |
 | Asked for a code, not asked for a code, or locked out | 14, 7 |
+| A warning says the app is down, or a test failed on GitHub | 27 |
 | Backups fail, or something must be brought back | 26 |
 | Emails don't arrive | 7, 13 |
 | Colours or layout look wrong | 15, 12, 11 |
@@ -81,8 +82,24 @@ Decided by Faruq. A change that breaks one of these is a fault, even if everythi
 
 ## Changes
 
+### 27. An address to watch, a limit on logs, and tests that run by themselves
+29 December 2026 · Pull request #27 · Database: no change
+
+- **What changed:**
+  - `/api/health` answers `ok` only when nginx, the app and the database all work. An outside monitor can watch it and send a warning when it stops. `docker compose ps` now shows whether the backend is healthy.
+  - Each service keeps at most 50 MB of messages.
+  - GitHub runs all the tests on every pull request and after every merge. It also builds the whole system, starts it, signs in, makes a backup and restores it.
+- **Why:** Nobody would have known the app was down until a customer complained. Logs had no limit and could have filled the disk. The tests ran only when somebody remembered.
+- **Effect:** Nothing changes in the app. Services are recreated on this update, so their older messages are cleared once.
+- **Not covered yet:** No warning is sent until a monitor is pointed at the live address. See "A warning when the app is down" in the README.
+- **If something goes wrong:**
+  - `{"status":"down"}` means the app works but can't reach the database. Look at `docker compose logs --tail=50 db`.
+  - Error 502 means the backend isn't running. Look at `docker compose logs --tail=100 backend`.
+  - A failed test is on the Actions tab on GitHub. Don't merge until it passes.
+- **Code:** `backend/app/main.py`, `docker-compose.yml`, `.github/workflows/tests.yml`, `backend/tests/test_health.py`
+
 ### 26. A tested backup every day
-27 December 2026 · Pull request #26 · Database: no change
+27 December 2026 · Pull request #26 · ID `18cedd2` · Database: no change
 
 - **What changed:** A new `backup` service saves the database and the uploaded papers once a day. It restores each backup into a spare database to prove it works, then keeps it for 14 days. One command goes back to a chosen backup.
 - **Why:** There was only one copy of everything, and backing up depended on somebody remembering.
@@ -95,7 +112,7 @@ Decided by Faruq. A change that breaks one of these is a fault, even if everythi
 - **Code:** `ops/backup.sh`, `ops/Dockerfile`, `docker-compose.yml`, `.env.example`
 
 ### 25. Deleted papers are really removed
-27 December 2026 · Pull request #25 · Database: no change
+27 December 2026 · Pull request #25 · ID `ccf8e60` · Database: no change
 
 - **What changed:** Deleting a paper, or a job with its papers, now also deletes the files from the server's disk.
 - **Why:** Before this, a deleted paper left the list but its file stayed on the disk. That wasted space, and a customer who deletes something expects it to be gone.
@@ -104,7 +121,7 @@ Decided by Faruq. A change that breaks one of these is a fault, even if everythi
 - **Code:** `backend/app/services/file_service.py`, `backend/app/api/routers/documents.py`, `shipments.py`
 
 ### 24. A crowd can't freeze the app
-27 December 2026 · Pull request #24 · Database: no change
+27 December 2026 · Pull request #24 · ID `7619187` · Database: no change
 
 - **What changed:** When it is very busy, requests wait in line, first come, first served. A request also gives its database connection back as soon as its answer is ready.
 - **Why:** In testing, 200 people opening pages at the same instant made every request wait for the others, and the app froze.
@@ -113,7 +130,7 @@ Decided by Faruq. A change that breaks one of these is a fault, even if everythi
 - **Code:** `backend/app/core/busy.py`, `backend/app/database.py`, `backend/app/main.py`. Endpoints now use `db_session` instead of `Depends(get_db)`.
 
 ### 23. Newer versions of five libraries
-27 December 2026 · Pull request #23 · Edited and tested by Faruq · Database: no change
+27 December 2026 · Pull request #23 · ID `8e53bb7` · Edited and tested by Faruq · Database: no change
 
 - **What changed:** FastAPI (0.115.5 to 0.168.5), python-jose (3.3.0 to 3.5.0), python-multipart (0.0.20 to 0.0.37), pytest (8.3.4 to 9.2.0) and react-router-dom (6 to 7.18.8).
 - **Why:** The older versions had known security problems that the newer ones fix.
@@ -122,7 +139,7 @@ Decided by Faruq. A change that breaks one of these is a fault, even if everythi
 - **Code:** `backend/requirements.txt`, `frontend/package.json`, `frontend/package-lock.json`
 
 ### 22. The add cards sit below a job's details
-27 December 2026 · Pull request #22 · Database: no change
+27 December 2026 · Pull request #22 · ID `e6a8275` · Database: no change
 
 - **What changed:** On Add shipment and Edit shipment, the "Add another vehicle" and "Add a container" cards moved below Arrival, just above Client.
 - **Why:** They sat between the vehicle and its Progress and Arrival sections, which split one job's details in two.
@@ -130,7 +147,7 @@ Decided by Faruq. A change that breaks one of these is a fault, even if everythi
 - **Code:** `frontend/src/pages/ShipmentFormPage.tsx`
 
 ### 21. Safer backups
-27 December 2026 · Pull request #21 · Database: no change
+27 December 2026 · Pull request #21 · ID `76a46a2` · Database: no change
 
 - **What changed:** The README's backup command now saves in your home folder, and also copies the uploaded papers. Git ignores backup files inside the project folder.
 - **Why:** The old command saved the backup inside the project folder. The project is public, so customer data could have been uploaded to GitHub by mistake.
@@ -139,7 +156,7 @@ Decided by Faruq. A change that breaks one of these is a fault, even if everythi
 - **Code:** `.gitignore`, `README.md`
 
 ### 20. This change log
-27 December 2026 · Pull request #20 · Database: no change
+27 December 2026 · Pull request #20 · ID `a0d86f2` · Database: no change
 
 - **What changed:** Added this file, and a line in the README that points to it.
 - **Why:** To have one place to go back to when there is an issue.
