@@ -101,7 +101,9 @@ services:
       - "${NGINX_HTTPS_PORT:-443}:443"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
-      - ./nginx/certs:/etc/nginx/certs:ro
+      - ./nginx/app.conf:/etc/nginx/app.conf:ro
+      - ./nginx/http.conf:/etc/nginx/server.conf:ro   # docker-compose.https.yml swaps this for https.conf
+      - acme:/var/www/acme:ro
     depends_on:
       - backend
       - frontend
@@ -119,3 +121,4 @@ networks:
 volumes:
   postgres_data:
   uploads_data:
+  acme:   # what Let's Encrypt asks for when it checks the domain

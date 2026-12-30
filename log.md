@@ -32,6 +32,7 @@ This is the file to come back to when something goes wrong. It records every cha
 | Costs, payments or balances look wrong | 4 |
 | The app is slow or stops answering when many people use it | 24 |
 | Asked for a code, not asked for a code, or locked out | 14, 7 |
+| The browser says the site is not secure, or the certificate has run out | 28 |
 | A warning says the app is down, or a test failed on GitHub | 27 |
 | Backups fail, or something must be brought back | 26 |
 | Emails don't arrive | 7, 13 |
@@ -82,8 +83,23 @@ Decided by Faruq. A change that breaks one of these is a fault, even if everythi
 
 ## Changes
 
+### 28. HTTPS for a server with a domain
+30 December 2026 · Pull request #28 · Database: no change
+
+- **What changed:**
+  - `sh ops/https.sh example.com` gets a free Let's Encrypt certificate and switches the site to HTTPS. A new `certbot` service renews the certificate by itself.
+  - With HTTPS on, plain HTTP and `www` addresses go to the one HTTPS address. Browsers are told to use only HTTPS for 30 days.
+  - The nginx settings are now in four files: `nginx.conf` (general), `app.conf` (what the site serves), `http.conf` and `https.conf`. The rules in `app.conf` are the same ones as before.
+- **Why:** Without HTTPS, passwords and customer records cross the internet unprotected.
+- **Effect:** Nothing changes on your own computer, which stays on plain HTTP. A server changes only after the command is run on it. The command also fills in `APP_URL`, `CORS_ORIGINS` and `COMPOSE_FILE` in `.env`.
+- **If something goes wrong:**
+  - The command stops at step 2: the domain or its `www` does not point at the server yet, or port 80 is closed. The site stays on HTTP. Fix it and run the command again.
+  - The certificate ran out: look at `docker compose logs --tail=50 certbot`, then run the command again.
+  - After an update that only changes nginx settings, run `docker compose restart nginx`.
+- **Code:** `ops/https.sh`, `docker-compose.https.yml`, `docker-compose.yml`, `nginx/`, `.github/workflows/tests.yml`
+
 ### 27. An address to watch, a limit on logs, and tests that run by themselves
-29 December 2026 · Pull request #27 · Database: no change
+29 December 2026 · Pull request #27 · ID `77f8ad9` · Database: no change
 
 - **What changed:**
   - `/api/health` answers `ok` only when nginx, the app and the database all work. An outside monitor can watch it and send a warning when it stops. `docker compose ps` now shows whether the backend is healthy.

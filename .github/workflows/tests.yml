@@ -94,6 +94,17 @@ jobs:
           echo "$name" | docker compose run --rm -T backup restore "$name"
           docker compose up -d --wait --wait-timeout 300 backend
           curl -fsS --retry 10 --retry-delay 2 --retry-all-errors http://localhost/api/health
+      - name: Switch to HTTPS, with a throwaway certificate
+        run: |
+          mkdir -p le/live/dodogwu
+          openssl req -x509 -newkey rsa:2048 -nodes -days 1 -subj /CN=localhost -keyout le/live/dodogwu/privkey.pem -out le/live/dodogwu/fullchain.pem
+          echo "COMPOSE_FILE=docker-compose.yml:docker-compose.https.yml" >> .env
+          tar -C le -c live | docker compose run --rm --no-deps -T --entrypoint tar certbot -x -C /etc/letsencrypt
+          docker compose up -d --wait --wait-timeout 120 nginx certbot
+          docker compose exec -T nginx nginx -t
+          docker compose exec -T certbot certbot --version
+          curl -kfsS --retry 10 --retry-delay 2 --retry-all-errors https://localhost/api/health
+          curl -sI http://localhost/login | grep -i "^location: https://localhost/login"
       - name: What the server said
         if: failure()
         run: docker compose logs --tail=100

@@ -1,0 +1,27 @@
+# Adds HTTPS to docker-compose.yml. Don't start it by hand: run ops/https.sh once.
+services:
+  nginx:
+    volumes:
+      - ./nginx/https.conf:/etc/nginx/server.conf:ro
+      - letsencrypt:/etc/letsencrypt:ro
+    # Read the certificate again twice a day, to pick up a renewed one
+    command: ["sh", "-c", "while sleep 12h; do nginx -s reload; done & exec nginx -g 'daemon off;'"]
+
+  # Renews the certificate when it is close to running out
+  certbot:
+    image: certbot/certbot:v5.10.0
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "5"
+    entrypoint: ["sh", "-c", "trap exit TERM; while :; do certbot renew --webroot -w /var/www/acme; sleep 12h & wait $$!; done"]
+    volumes:
+      - letsencrypt:/etc/letsencrypt
+      - acme:/var/www/acme
+    networks:
+      - external   # it can't reach the database
+
+volumes:
+  letsencrypt:
