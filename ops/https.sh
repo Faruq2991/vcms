@@ -14,6 +14,9 @@ esac
 [ -f .env ] || { echo "There is no .env file here."; exit 1; }
 
 both() { docker compose -f docker-compose.yml -f docker-compose.https.yml "$@"; }
+have_certificate() {
+  both run --rm --no-deps --entrypoint test certbot -f /etc/letsencrypt/live/dodogwu/fullchain.pem
+}
 setting() {   # replaces the line in .env, or adds it
   grep -v "^$1=" .env > .env.new || true
   echo "$1=$2" >> .env.new
@@ -21,12 +24,17 @@ setting() {   # replaces the line in .env, or adds it
 }
 
 echo "1 of 3: starting the app"
-docker compose up -d --build
+if have_certificate; then
+  both up -d --build
+else   # nginx can't start on HTTPS without one, so begin on plain HTTP
+  docker compose -f docker-compose.yml up -d --build
+fi
 
 echo "2 of 3: getting the certificate for $domain and www.$domain"
 both run --rm --no-deps --entrypoint certbot certbot certonly --webroot -w /var/www/acme \
   --cert-name dodogwu -d "$domain" -d "www.$domain" \
-  --non-interactive --agree-tos --register-unsafely-without-email --keep-until-expiring
+  --non-interactive --agree-tos --register-unsafely-without-email --keep-until-expiring --renew-with-new-domains
+have_certificate || { echo "The certificate was not saved where nginx looks for it. The site stays on plain HTTP."; exit 1; }
 
 echo "3 of 3: switching to HTTPS"
 setting COMPOSE_FILE docker-compose.yml:docker-compose.https.yml
