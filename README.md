@@ -42,6 +42,17 @@ npm install
 npm run dev
 ```
 
+## On a server, with HTTPS
+
+Point your domain and its `www` at the server, and open ports 80 and 443. Fill in `.env`, then run this once in the project folder:
+
+```bash
+sh ops/https.sh example.com
+```
+It gets a free Let's Encrypt certificate, sends everyone to HTTPS, and fills in `APP_URL`, `CORS_ORIGINS` and `COMPOSE_FILE` in `.env`. The certificate renews itself. After that, `docker compose` commands work as usual.
+
+Don't sign in on a server before this is done: without HTTPS, passwords travel unprotected.
+
 ## Updating to a new version
 
 ```bash
@@ -82,7 +93,7 @@ It is applied at the next start.
 ## Architecture
 
 ```
-nginx (port 80)
+nginx (ports 80 and 443)
 ├── /api/*         → FastAPI backend (port 8000, internal)
 ├── /docs          → OpenAPI docs (dev only)
 └── /*             → React SPA (port 80, internal)
